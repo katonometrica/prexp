@@ -12,6 +12,37 @@ That split is the point. The developer decides what is built and what counts as 
 
 The test bed is real: an app over NHSBSA's prescribing data for England, about 18 million rows a month for twelve months, that looks up a drug or a practice, compares a drug across regions, and exports a report to PowerPoint, Word or Excel. It is live at **[prexp.katonometrica.com](https://prexp.katonometrica.com/)**, with [screenshots below](#the-test-bed). Built by [Katonométrica](https://katonometrica.com).
 
+## Commit zero: the first prompt
+
+The repository's first commit is [9cae6e4](https://github.com/katonometrica/prexp/commit/9cae6e471a3fabf77c57967d88f0291e913a7558), on 23 November at 08:22 UTC. The project's real first commit came 34 hours earlier: this message to the agent, in the folder that held the developer's plan.
+
+> don't write any code, just start reading the md in this folder
+
+Twelve words, as typed. They work because of what they point at and what they hold back:
+
+- **They point at a document.** The plan already held the goal, the scope, the targets, the architecture and the phases, so the prompt did not have to. Without the plan, the same prompt has nothing to read.
+- **They hold the code back.** The agent's reply was a summary of the plan and of its five open decisions, not a file. Nothing was committed until the specification and the 55 issues were written and approved.
+
+What followed, before any code, from the session record, which is not public. Times are UTC, and the messages are quoted as typed:
+
+| When | The developer | The agent |
+| --- | --- | --- |
+| 21 Nov, 22:03 | The first prompt | Read the plan, summarised it and listed its five open decisions |
+| 22:07 to 22:25 | Nine short messages that settled the decisions and widened the scope, such as "what charting library do you recommend?" and then "yes, ggiraph" | Set out what the choices would cost, and wrote each decision into the plan until none was open |
+| 22:27 | "Do the whole planning, then we create the tickets, we after everything is planned we will develop." | Wrote the specification from the plan |
+| 22:32 | "github issues, one milestone per phase. Elaborate all the tickets for this project" | Drafted the 55 issues, and checked their dependencies and hours with a script |
+| 22 Nov, 20:18 | "start the development" | Planned Phase 0, and asked what only the developer could decide, such as who would own the repository |
+| 23 Nov, 08:13 | Approved the specification and the issues | The first commit at 08:22, the issues on GitHub from 08:24, the first pull request at 08:36 |
+
+None of these messages is a crafted prompt. The plan carried the detail, and the messages carried decisions.
+
+To start a project the same way:
+
+1. **Write the plan first, in a file:** the goal, what is in and out of scope, the targets, the architecture, the phases and the decisions still open.
+2. **Open the agent in that folder and ask it to read,** not to build.
+3. **Settle each open decision in a short answer,** and ask the agent for what you do not know: here, what the dataset holds and which charting library to use. Have every decision written into the plan.
+4. **Say the order of work, and keep to it:** the specification, then the issues, then the code.
+
 ## The method
 
 1. **The plan, then the specification.** The developer's plan, which is not in the repository, set the goal, the architecture and the phases. [docs/spec.md](docs/spec.md), written from it, sets what the app must answer, its data model, queries, tests and deployment, and five measurable targets. It was committed in the first pull request, [#56](https://github.com/katonometrica/prexp/pull/56), before any code.
