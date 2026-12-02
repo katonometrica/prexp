@@ -18,9 +18,11 @@ The repository's first commit is [9cae6e4](https://github.com/katonometrica/prex
 
 > don't write any code, just start reading the md in this folder
 
+The md it read is the developer's plan as it stood that evening: **[docs/plan.md](docs/plan.md)**, 164 lines, word for word but for three passages of business context, which are marked as withheld.
+
 Twelve words, as typed. They work because of what they point at and what they hold back:
 
-- **They point at a document.** The plan already held the goal, the scope, the targets, the architecture and the phases, so the prompt did not have to. Without the plan, the same prompt has nothing to read.
+- **They point at a document.** [The plan](docs/plan.md) already held the goal, the scope, the targets, the architecture and the phases, so the prompt did not have to. Without the plan, the same prompt has nothing to read.
 - **They hold the code back.** The agent's reply was a summary of the plan and of its five open decisions, not a file. Nothing was committed until the specification and the 55 issues were written and approved.
 
 What followed, before any code, from the session record, which is not public. Times are UTC, and the messages are quoted as typed:
@@ -45,7 +47,7 @@ To start a project the same way:
 
 ## The method
 
-1. **The plan, then the specification.** The developer's plan, which is not in the repository, set the goal, the architecture and the phases. [docs/spec.md](docs/spec.md), written from it, sets what the app must answer, its data model, queries, tests and deployment, and five measurable targets. It was committed in the first pull request, [#56](https://github.com/katonometrica/prexp/pull/56), before any code.
+1. **The plan, then the specification.** The developer's plan, [as the agent first read it](docs/plan.md), set the goal, the architecture and the phases. [docs/spec.md](docs/spec.md), written from it, sets what the app must answer, its data model, queries, tests and deployment, and five measurable targets. It was committed in the first pull request, [#56](https://github.com/katonometrica/prexp/pull/56), before any code.
 2. **Then the issues, with "done when" checks.** 55 issues in [nine milestones](https://github.com/katonometrica/prexp/milestones?state=all), created between 08:24 and 08:28 UTC on 23 November, before the first pull request opened at 08:36. Each gives its estimate, dependencies, tasks and checks, as [P3-01](https://github.com/katonometrica/prexp/issues/23) does, and all but three documentation issues ([#22](https://github.com/katonometrica/prexp/issues/22), [#47](https://github.com/katonometrica/prexp/issues/47), [#48](https://github.com/katonometrica/prexp/issues/48)) name the specification sections they implement.
 3. **A branch and a pull request for each change, each naming its issue.** [Every merged pull request](https://github.com/katonometrica/prexp/pulls?q=is%3Apr+is%3Amerged)'s description opens with the issue it closes or refers to. [The spec](https://github.com/katonometrica/prexp/blob/25cd2f41fc3b8140677da31ff8ee74009ef8d10a/docs/spec.md?plain=1#L415) asks for one per issue; 38 issues took one and 13 took two to six, so 74 pull requests served 51 issues. From the loader in Phase 1 on, review agents checked most of them before the merge: finders, then a verifier that tries to refute each finding ([#88](https://github.com/katonometrica/prexp/pull/88)).
 4. **CI gates every merge:** lint, migrations, tests on PostgreSQL 18 with two coverage gates, and, since [#113](https://github.com/katonometrica/prexp/pull/113), browser flows ([ci.yaml](.github/workflows/ci.yaml)). `main` takes only a squash-merged pull request whose `test` check passed, and no one can bypass that ([the ruleset](.github/rulesets/protect-main.json)). It asks for no approval, by design ([P0-01](https://github.com/katonometrica/prexp/issues/1)): the person reviews each phase, not each pull request. Only the first commit, pushed before `main` was protected, and the five pull requests before CI arrived in [#61](https://github.com/katonometrica/prexp/pull/61) came in without CI.
@@ -123,6 +125,7 @@ The first run downloads about 0.75 GB of images. The real loader then loads a sa
 
 - [docs/case-study.md](docs/case-study.md): how the method went, from the record: the specification's changes, what the reviews caught, estimates against time, where the agent failed, and one requirement traced end to end.
 - [docs/architecture.md](docs/architecture.md): each design decision and what it costs, and every technique with its files.
+- [docs/plan.md](docs/plan.md): the developer's plan as the agent first read it, before the decisions that changed it. A record, not the current plan.
 - [docs/spec.md](docs/spec.md): the specification the issues were written from: the data model, the queries, the tests, deployment, the work breakdown and the plans for v2.
 - [docs/benchmarks.md](docs/benchmarks.md): the measurements, with how each was made.
 - [docs/dataset.md](docs/dataset.md): what the loader relies on about NHSBSA's files.
