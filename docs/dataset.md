@@ -106,7 +106,20 @@ The January 2026 list, checked against 202510 to 202609 on 3 December 2026:
 
 **The largest case is the beclometasone with formoterol inhalers:** Fostair, Luforbec and others, 16 presentations, all in the window under both codes. They moved from beclometasone dipropionate (`0302000C0`) to a chemical substance of their own (`0302000AB`, "BeclometDiprop/Formoterol"). Beclometasone dipropionate has 1,171,249 items in 202512 and 311,453 in 202601, a fall of 73% that is the change of code; the new substance starts at 803,643.
 
-**Decision.** The app shows every month under the code it was published with and does not join a code to the one that replaces it (spec §3.2). The methods page tells the reader, with this example. Joining them with NHSBSA's list is [#148](https://github.com/katonometrica/prexp/issues/148).
+**Decision.** At first the app showed every month under the code it was published with. Since [#148](https://github.com/katonometrica/prexp/issues/148) the loader joins them: after each load it moves the earlier months' rows of an old code to its new one, with NHSBSA's lists, which the package ships in [`inst/extdata/bnf_code_changes.csv`](../inst/extdata/bnf_code_changes.csv) (spec §3.2 and §4, step 9). The methods page tells the reader, with this example.
+
+The join, run on the same twelve months:
+
+| What | Count |
+| --- | --- |
+| Presentations joined | 41 of the 44, in 202510, 202511 and 202512 |
+| Rows moved to a new code | 126,731: 41,885, 41,755 and 43,091 |
+| Not joined, an old code that became two new ones | 3 of the 44, HIV combination tablets; three more such codes are not in the window |
+| Totals of every month, and rows of every month | Unchanged |
+| Beclometasone dipropionate, items in 202512 and 202601 | 339,363 and 311,453 |
+| The beclometasone with formoterol substance, items in 202512 and 202601 | 831,886 and 803,643 |
+| Dimension rows deleted | 41 old presentation codes, and 2 chemical substances left with no presentation |
+| Time on the development machine | 80 s for the three months, the vacuum included; nothing to do in 0.1 s when run again |
 
 ## v2 groups: findings to review in V2-03
 

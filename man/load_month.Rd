@@ -28,7 +28,8 @@ and check that it is the month asked for, work out its dimensions, build the
 month beside the live data, check it against staging, and swap it in.
 Nothing in \code{core} changes before the swap, which runs in one transaction, so
 a month is either loaded completely, dimensions included, or left as it was.
-Loading a month again rebuilds and swaps it.
+Loading a month again rebuilds and swaps it. After the swap, the months of
+presentations whose BNF code changed are joined (\code{\link[=join_code_changes]{join_code_changes()}}).
 }
 \details{
 The database keeps a window of \code{PREXP_WINDOW_MONTHS} months (default 12), the

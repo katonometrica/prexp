@@ -35,11 +35,12 @@ test_that("migrate() builds the full schema on an empty database", {
   expect_identical(tables, c(
     "core.agg_chemical_month", "core.agg_practice_month", "core.agg_presentation_month",
     "core.dim_chemical", "core.dim_practice", "core.dim_presentation",
-    "core.load_log", "core.prescribing", "meta.schema_migrations", "raw.epd_staging"
+    "core.load_log", "core.prescribing", "core.presentation_change", "meta.schema_migrations",
+    "raw.epd_staging"
   ))
   expect_identical(rel$qualified[rel$kind == "v"], paste0("app.", c(
     "v_chemical", "v_chemical_month", "v_practice", "v_practice_month",
-    "v_practice_presentation", "v_presentation", "v_presentation_month",
+    "v_practice_presentation", "v_presentation", "v_presentation_change", "v_presentation_month",
     "v_region", "v_window"
   )))
   # Only views in app
