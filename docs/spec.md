@@ -145,6 +145,11 @@ Both are covering indexes, so lookups are index-only scans. That only works once
 
 **`core.dim_practice`**: `practice_id` (identity), `practice_code` (unique), `practice_name`, `address`, `postcode`, `icb_code`, `icb_name`, `region_code`, `region_name`, `is_unidentified`, `first_seen`, `last_seen`. Trigram GIN index on `practice_name`, and a `text_pattern_ops` index on `practice_code`. Name, ICB and region take the values of the prescriber's own last month: one still prescribing after the ICB reorganisation of April 2026 shows its new ICB for every month, while one that stopped before keeps its old one. `is_unidentified` marks the 'UNIDENTIFIED DOCTORS' codes, including the national code `-`; their rows stay in the fact table so totals reconcile.
 
+**A series follows one code, and codes are never joined.** Every month is stored under the codes NHSBSA published it with, so each month's totals are its source file's, and nothing links a code to one that takes its place. Two consequences follow, which the methods page states (§5.3, About) and [docs/dataset.md](dataset.md) measures:
+
+- **A presentation whose BNF code changes is two presentations.** NHSBSA changes some codes once a year, with January's data, and EPD keeps the old code in the months before. The old code's series ends in December and the new one's starts in January. Where the change also moves the presentation to another chemical substance, the old substance falls and the new one rises by what moved. A window of twelve months crosses a January unless it starts in one. NHSBSA publishes the old and new codes each year; the loader does not read that list. Joining the two series with it is a separate decision ([#148](https://github.com/katonometrica/prexp/issues/148)).
+- **A practice that closes or merges is not linked to another.** Its series ends with its last month, `last_seen`, and after a merger the practice that took its patients rises. EPD has no column that names a successor, so a closure cannot be told from a merger.
+
 **Rollups**, all rebuilt one month at a time by the loader:
 
 | Table | Grain | Serves |

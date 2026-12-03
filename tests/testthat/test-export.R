@@ -304,11 +304,15 @@ test_that("the methods are cut into pages, a section each, a long one over more"
   }))
   expect_identical(blocks, expected)
   use_export_font()
-  expect_false("Methods: Limitations (continued)" %in% titles)
+  # The limitations take two slides and say so (#147 added two); no other
+  # section goes on
+  expect_identical(
+    titles[grepl("(continued)", titles, fixed = TRUE)], "Methods: Limitations (continued)"
+  )
   # A small box: the long sections go on, and say so
   small <- methods_pages(sections, height = 1.5)
   expect_gt(length(small), length(pages))
-  expect_true("Methods: Limitations (continued)" %in% vapply(small, `[[`, "", "title"))
+  expect_gt(sum(vapply(small, `[[`, "", "title") == "Methods: Limitations (continued)"), 1L)
 })
 
 test_that("the exports' text is measured in the wider of IBM Plex Sans and Arial", {

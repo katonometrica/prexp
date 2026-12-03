@@ -28,6 +28,7 @@ How to run Prescription Explorer in production: what is where, the routine jobs,
 - **The monthly load** loads the newest published month not yet loaded, which drops the oldest, and reloads any loaded month the portal has published again. With nothing new it logs "Nothing to load" and exits 0. NHSBSA publishes each month around the 20th, two months after the month it covers ([docs/dataset.md](dataset.md)), so most of those runs find nothing. A month takes about five minutes on the server.
 - **The nightly check** applies any new migration and runs the 25 query-plan checks. It fails, and so emails, if a plan regresses or a query errors. It allows 150 ms a query, not the default 50: the server's cores are about half as fast as the development machine's (docs/server.md, section 5).
 - **The app needs no restart after a load:** it reads the window for every new session, and its cache is keyed on it.
+- **Once a year, when January's month is loaded** (NHSBSA publishes it in March): some BNF codes change with it, and the app does not join old codes to new ones (spec §3.2). Read NHSBSA's notice of that year's BNF version changes, then bring up to date the example in the methods' limitation on codes (`R/fct_methods.R`) and the figures under "Codes change each January" in [docs/dataset.md](dataset.md).
 
 A task's runs and their output are on its page in Coolify. A failed run emails the team. Coolify disables a task after ten failures in a row; it shows that on the task.
 
