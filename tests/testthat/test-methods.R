@@ -112,7 +112,8 @@ test_that("the rest is the About tab's text, the attribution exact, with every l
     "(under 0.1% of items)", "follow the commissioner, not the address",
     "ICBs were reorganised in April 2026, from 42 to 36",
     "one that stopped before keeps its old ICB, which no longer exists",
-    "NHSBSA changes some codes each year", "a fall that is the change of code",
+    "NHSBSA changes some BNF codes each year",
+    "the earlier months are shown under the new code", "became two new ones is not joined",
     "Practices that close or merge are not linked",
     "dental prescribing", "Patient Group Directions", "hospital site codes",
     "private prescriptions", "about a third of items", "Actual cost changed method in April 2024"

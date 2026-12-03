@@ -145,9 +145,9 @@ Both are covering indexes, so lookups are index-only scans. That only works once
 
 **`core.dim_practice`**: `practice_id` (identity), `practice_code` (unique), `practice_name`, `address`, `postcode`, `icb_code`, `icb_name`, `region_code`, `region_name`, `is_unidentified`, `first_seen`, `last_seen`. Trigram GIN index on `practice_name`, and a `text_pattern_ops` index on `practice_code`. Name, ICB and region take the values of the prescriber's own last month: one still prescribing after the ICB reorganisation of April 2026 shows its new ICB for every month, while one that stopped before keeps its old one. `is_unidentified` marks the 'UNIDENTIFIED DOCTORS' codes, including the national code `-`; their rows stay in the fact table so totals reconcile.
 
-**A series follows one code, and codes are never joined.** Every month is stored under the codes NHSBSA published it with, so each month's totals are its source file's, and nothing links a code to one that takes its place. Two consequences follow, which the methods page states (§5.3, About) and [docs/dataset.md](dataset.md) measures:
+**A series follows one code, and a code that NHSBSA replaced is joined to its new one.** Every month is loaded under the codes NHSBSA published it with, so each month's totals are its source file's. Two cases need a rule, which the methods page states (§5.3, About) and [docs/dataset.md](dataset.md) measures:
 
-- **A presentation whose BNF code changes is two presentations.** NHSBSA changes some codes once a year, with January's data, and EPD keeps the old code in the months before. The old code's series ends in December and the new one's starts in January. Where the change also moves the presentation to another chemical substance, the old substance falls and the new one rises by what moved. A window of twelve months crosses a January unless it starts in one. NHSBSA publishes the old and new codes each year; the loader does not read that list. Joining the two series with it is a separate decision ([#148](https://github.com/katonometrica/prexp/issues/148)).
+- **A presentation whose BNF code changes is one presentation, under its new code** ([#148](https://github.com/katonometrica/prexp/issues/148), which changed the first rule, that codes were never joined). NHSBSA changes some codes once a year, with January's data, and EPD keeps the old code in the months before, so a window of twelve months holds both codes unless it starts in a January. Unjoined, the old code's series ends in December and the new one's starts in January, and where the change also moves the presentation to another chemical substance, the old substance falls and the new one rises by what moved. NHSBSA publishes the old and new codes each year, and its own ePACT2 shows all history under the latest code. The package ships those lists (`inst/extdata/bnf_code_changes.csv`), and after each load the loader moves the earlier months' rows of an old code to its new one (§4, step 9). The month's totals do not change. Not joined: an old code that became two new ones, a code on both sides of one list, and a change whose new code has not been published yet. Those stay as published, two series.
 - **A practice that closes or merges is not linked to another.** Its series ends with its last month, `last_seen`, and after a merger the practice that took its patients rises. EPD has no column that names a successor, so a closure cannot be told from a merger.
 
 **Rollups**, all rebuilt one month at a time by the loader:
@@ -160,7 +160,9 @@ Both are covering indexes, so lookups are index-only scans. That only works once
 
 Each rollup row holds the sums of the measures that can be added at its grain (`total_quantity` only per presentation, `adq_usage` not across substances), and the number of practices, or for a practice the number of presentations, behind it. `region_code` is the practice's region when the month was loaded (`-` when unknown). The presentation rollup's primary key (presentation, month, region) carries the measures, so a chemical's presentations are an index-only scan; the loader vacuums the rollups after each swap to keep that so.
 
-**`core.load_log`**: one row per load attempt: `load_id`, `year_month`, `source_url` (the resource's stable CSV link, never the signed ZIP link), `source_sha256`, `source_rows`, `loaded_rows`, `file_bytes`, `started_at`, `finished_at`, `status` (`running`, `loaded`, `failed`, `replaced`, `dropped`), `error`. A month has at most one `loaded` row, the data that is live (a unique index): a successful reload marks the previous one `replaced` in the same transaction as the swap, and a failed reload leaves it alone. The current window is the months with a `loaded` row.
+**`core.load_log`**: one row per load attempt: `load_id`, `year_month`, `source_url` (the resource's stable CSV link, never the signed ZIP link), `source_sha256`, `source_rows`, `loaded_rows`, `file_bytes`, `started_at`, `finished_at`, `status` (`running`, `loaded`, `failed`, `replaced`, `dropped`), `error`. A month has at most one `loaded` row, the data that is live (a unique index): a successful reload marks the previous one `replaced` in the same transaction as the swap, and a failed reload leaves it alone. The current window is the months with a `loaded` row. `joined_at` and `joined_rows` say when a month's rows were last moved to new codes and how many have been since it was loaded (step 9); both are NULL for a month never joined.
+
+**`core.presentation_change`**: NHSBSA's lists of presentations whose BNF code changed: `changed` (the first month published with the new code), `old_code`, `new_code`, `bnf_description` (the name in the list). The key is all three codes and the month: an old code that became two new ones has two rows. The loader makes it equal to `inst/extdata/bnf_code_changes.csv` at each join.
 
 **`raw.epd_staging`**: unlogged, with autovacuum off, every column `text`, named as the source header in lower case and in its order. Truncated at the start of each load.
 
@@ -168,9 +170,10 @@ Each rollup row holds the sums of the measures that can be added at its grain (`
 
 | View | Reads | Used by |
 | --- | --- | --- |
-| `app.v_window` | `load_log` | Date range, cache key |
+| `app.v_window` | `load_log` | Date range, cache key: `loaded_at` is the latest load or join |
 | `app.v_chemical` | `dim_chemical` | Search, labels |
 | `app.v_presentation` | `dim_presentation` + `dim_chemical` | Search, labels |
+| `app.v_presentation_change` | `presentation_change` | A link that names a replaced code |
 | `app.v_practice` | `dim_practice` | Search, labels |
 | `app.v_region` | `dim_practice` | Region names for the rollups' `region_code` |
 | `app.v_presentation_month` | `agg_presentation_month` + dimensions | Drug view, presentation level |
@@ -199,8 +202,9 @@ Numbered SQL files in `inst/sql/migrations/` (`001_schemas.sql`, `002_dimensions
 Entry points:
 
 - `prexp::load_month(year_month)`: loads or reloads one month
-- `prexp::load_latest()`: what the schedule calls. It loads the most recent published months that are missing, as `load_window()` does (the newest month once it is published, which drops the oldest, and any month a failed run missed), then reloads each live month whose published `sha256` is no longer the one it was loaded with, since months are sometimes re-published. A month without a hash, on the portal or in `load_log`, is never reloaded. With nothing to do it says so and returns, so the task exits 0; a failure stops with an error naming the month, so the task exits non-zero and its alert fires
+- `prexp::load_latest()`: what the schedule calls. It loads the most recent published months that are missing, as `load_window()` does (the newest month once it is published, which drops the oldest, and any month a failed run missed), then reloads each live month whose published `sha256` is no longer the one it was loaded with, since months are sometimes re-published. A month without a hash, on the portal or in `load_log`, is never reloaded. With nothing to do it says so and returns, so the task exits 0; a failure stops with an error naming the month, so the task exits non-zero and its alert fires. Last it joins the codes that changed (step 9), which covers a release that brings a new list when there is no month to load
 - `prexp::load_window(n)`: loads the `n` most recent published months missing from `load_log` (by default the whole window, `PREXP_WINDOW_MONTHS`), oldest first, as they were published. Used for the first load and for rebuilds. A month older than every month the window keeps is left out with a message, since it would be dropped at once. It stops at the first month that fails; running it again carries on
+- `prexp::join_code_changes()`: step 9 on its own, for a release that brings a new list of changes. With nothing to join it does nothing
 
 A Postgres advisory lock stops two loads from running at once. The window size comes from `PREXP_WINDOW_MONTHS`, default 12.
 
@@ -216,9 +220,10 @@ A Postgres advisory lock stops two loads from running at once. The window size c
 | 6. Build | Create `core.prescribing_YYYYMM_new` as a plain table, insert from staging joined to the dimensions and grouped by practice and presentation (sums of the measures; `ADQ_USAGE` of 0 becomes NULL), add `CHECK (year_month = YYYYMM)`, build both indexes, `VACUUM (ANALYZE)` | Done outside the partitioned table, so the live data is untouched while it builds |
 | 7. Check | Every staged value valid (`ITEMS` a whole number of at least 1, the other measures finite and not negative); staging rows against the `COPY` count; new table rows against the distinct practice × presentation pairs in staging; `sum(items)`, `sum(nic)` and `sum(actual_cost)` of the new table against staging | Any mismatch stops the load. The live data is still untouched |
 | 8. Swap | One transaction: write the month's dimensions (new codes inserted; names, ICB and region replaced only by a month at least as recent as `last_seen`), rebuild that month in the three rollups, then detach and drop the existing partition for that month if any, rename and attach the new table, and update `load_log`. A new month that takes the window beyond `PREXP_WINDOW_MONTHS` months drops the oldest months beyond it in the same transaction (one, or several if the window has been made smaller): their rollup rows are deleted before any detach, then their partitions are detached and dropped after the attach, and their loads marked `dropped`. A reload never drops anything | The `CHECK` constraint makes the attach instant. Detaching locks the parent table until the commit, and app queries queue behind a detach that waits for its lock, so each wait is limited to 1 s (`lock_timeout`, well under the app's 5 s statement timeout) and retried, up to 10 times, after a pause that lets them run. After the commit, the parent's statistics are refreshed (`ANALYZE ONLY`) and the rollups vacuumed, which keeps their visibility maps set for index-only scans; a failure there is a warning, never a failed load |
-| 9. Clean | Truncate staging. Delete the ZIP | |
+| 9. Join codes | Move the earlier months' rows of each presentation whose code changed to its new code (§3.2) | After the swap has committed, in one transaction of its own for every month that needs it, so the app sees all of them joined or none. `core.presentation_change` is made equal to the package's list. A change is joined once its new code has been published: the new presentation is in the dimension, last seen in the month of the change or later, so its name and chemical substance are the source's own. Each live month before the change that has rows under the old code has them moved to the new one, summed with any the new code already has for the same practice. A month is joined across the first change after it; twelve months never hold a month that is before two. The month's three rollups are then rebuilt from its rows with the dimensions as they are, which is what loading it again would build; on the full database that gave exactly the stored rollups. The check: the month's five totals in the fact table are the same before and after, and each rollup adds up to them, or the whole join rolls back. The new code and its chemical substance take the month as `first_seen`. `joined_at` moves the app's cache key. Last, the dimension row of an old code that no live month uses goes, and a chemical substance left with no presentation and no rows: the search would list them with nothing to show. Running it again finds nothing to do. After the commit the months' partitions and the rollups are vacuumed. If it fails, the month stays loaded as published, the load ends with an error that says so, and the next run joins. Three months took 80 s on the development machine |
+| 10. Clean | Truncate staging. Delete the ZIP | |
 
-Rerunning a month rebuilds and swaps it, which makes the loader idempotent. A failure before step 8 changes nothing in `core`, dimensions included. A failure inside step 8 rolls back. An interrupted load is recorded as failed and cleaned up like any other failure, unless the interrupt came after its swap committed, while the COMMIT's reply was on its way: then the month is loaded, and the error says so. A downloaded file that fails before its SHA-256 is checked is deleted, so it is downloaded again. Loading a month older than the first month of a full window is refused, before anything is downloaded or recorded, since it would be dropped at once. Dimension rows are never deleted, so shared links never point at a missing key.
+Rerunning a month rebuilds and swaps it, which makes the loader idempotent. A failure before step 8 changes nothing in `core`, dimensions included. A failure inside step 8 rolls back. An interrupted load is recorded as failed and cleaned up like any other failure, unless the interrupt came after its swap committed, while the COMMIT's reply was on its way: then the month is loaded, and the error says so. A downloaded file that fails before its SHA-256 is checked is deleted, so it is downloaded again. Loading a month older than the first month of a full window is refused, before anything is downloaded or recorded, since it would be dropped at once. Dimension rows are never deleted, so shared links never point at a missing key, with one exception: a code that NHSBSA replaced, once its months are joined (step 9), whose links open the new code (§5.2, `fetch_subject()`).
 
 ## 5. Application
 
@@ -239,6 +244,7 @@ prexp/
 │   ├── fct_methods.R          methods content, shared by the About tab and all formats
 │   ├── fct_source.R           the source files and the portal: columns, header, download
 │   ├── fct_loader.R           load_month(), load_latest(), load_window()
+│   ├── fct_code_changes.R     join_code_changes(): presentations whose BNF code changed
 │   ├── fct_plan_check.R       check_plans()
 │   ├── mod_search.R, mod_drug.R, mod_practice.R, mod_region.R, mod_report.R
 │   ├── theme.R                brand tokens and CSS; bslib, ggplot2, reactable and mschart themes
@@ -247,11 +253,12 @@ prexp/
 │   ├── sql/migrations/, sql/load/, sql/queries/
 │   ├── templates/report.pptx, report.docx
 │   ├── extdata/epd_columns.csv   expected source header
+│   ├── extdata/bnf_code_changes.csv   NHSBSA's lists of presentation codes that changed
 │   └── app/www/                  CSS, scripts, fonts (IBM Plex, OFL), favicon
 ├── tests/testthat/
 │   ├── fixtures/                 thirteen fixture months, saved API responses
 │   └── test-*.R
-├── data-raw/make_fixtures.R
+├── data-raw/make_fixtures.R, make_templates.R, make_code_changes.R
 ├── docker/Dockerfile, docker/db/
 ├── compose.yaml, .env.example
 ├── .github/workflows/ci.yaml
@@ -277,7 +284,7 @@ Every function takes `con` (a pool or connection) first, validates its arguments
 | `fetch_practice_series()` | `practice_id`, `months` | Monthly totals | `v_practice_month` |
 | `fetch_practice_top_drugs()` | `practice_id`, `months`, `by` (items, NIC or actual cost), `limit`, `after` (the last presentation of the previous page; keyset paging on the total and the presentation) | Top presentations, paged | `v_practice_presentation` |
 | `fetch_region_comparison()` | `level`, `id`, `months`, `measure`, `per` (total, or per 1,000 patients in v2) | Totals per region | `v_chemical_month` or `v_presentation_month` |
-| `fetch_subject()` | `kind` (chemical, presentation or practice), `code` | The id, code and name of the subject with that code, for a report's link (§5.5); not only those with data in the window, and not the unidentified prescribers | `v_chemical`, `v_presentation` or `v_practice` |
+| `fetch_subject()` | `kind` (chemical, presentation or practice), `code` | The id, code and name of the subject with that code, for a report's link (§5.5); not only those with data in the window, and not the unidentified prescribers. A presentation code that NHSBSA replaced gives the presentation it became | `v_chemical`, `v_presentation` with `v_presentation_change`, or `v_practice` |
 | `fetch_variation()` (v2) | `group`, `icb_code` | Observed, expected, ratio, interval per practice | `v_variation` |
 
 Quantity is only valid for a single presentation, because units differ across presentations.

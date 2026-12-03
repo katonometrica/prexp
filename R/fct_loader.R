@@ -551,7 +551,8 @@ n_months <- function(n) paste(n, if (n == 1L) "month" else "months")
 #' month beside the live data, check it against staging, and swap it in.
 #' Nothing in `core` changes before the swap, which runs in one transaction, so
 #' a month is either loaded completely, dimensions included, or left as it was.
-#' Loading a month again rebuilds and swaps it.
+#' Loading a month again rebuilds and swaps it. After the swap, the months of
+#' presentations whose BNF code changed are joined ([join_code_changes()]).
 #'
 #' The database keeps a window of `PREXP_WINDOW_MONTHS` months (default 12), the
 #' most recent loaded. A new month that takes it beyond that drops the oldest
@@ -648,12 +649,23 @@ load_month <- function(year_month, file = NULL, sha256 = NULL, dbname = NULL) {
       stop("The load of ", ym, " was interrupted.", call. = FALSE)
     }
   )
+  # The month is live, as published. Presentations whose code changed are
+  # joined in a transaction of their own (step 9): a failure leaves every month
+  # as it was, and the next run joins them.
+  joined <- tryCatch(timed("join codes", join_codes(owner)), error = function(e) e)
   timed("clean", {
     DBI::dbExecute(loader, "TRUNCATE raw.epd_staging", immediate = TRUE)
     if (downloaded) {
       unlink(file)
     }
   })
+  if (inherits(joined, "error")) {
+    stop(
+      ym, " is loaded, but joining the presentations whose code changed failed: ",
+      conditionMessage(joined), " The next run joins them.",
+      call. = FALSE
+    )
+  }
   seconds <- as.numeric(difftime(Sys.time(), started, units = "secs"))
   message(sprintf(
     "Loaded %d: %.0f source rows, %.0f rows, in %.0f s",
@@ -810,6 +822,9 @@ load_window <- function(n = window_months(), dbname = NULL) {
 #' longer the one it was loaded with, since the portal sometimes publishes a
 #' month again. A month whose hash is unknown, on the portal or in the load
 #' log (a month loaded from a local file without one), is never reloaded.
+#' Last, it joins the months of presentations whose BNF code changed
+#' ([join_code_changes()]), which every load also does: here for a release
+#' that brought a new list of changes when there was no month to load.
 #'
 #' With nothing to do it says so and returns, so that
 #' `Rscript -e "prexp::load_latest()"` exits with status 0. A failure stops
@@ -822,6 +837,14 @@ load_window <- function(n = window_months(), dbname = NULL) {
 #'   (`TRUE` for a month published again), invisibly.
 #' @export
 load_latest <- function(dbname = NULL) {
+  done <- load_published(dbname)
+  join_code_changes(dbname)
+  invisible(done)
+}
+
+# The loads of load_latest(): the months missing, then the months published
+# again
+load_published <- function(dbname) {
   done <- load_window(dbname = dbname)
   done$reloaded <- rep(FALSE, nrow(done))
   # After the loads: a month just loaded carries the portal's current hash,

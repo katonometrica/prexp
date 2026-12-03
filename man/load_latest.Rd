@@ -23,6 +23,9 @@ load. Then it reloads each loaded month whose published SHA-256 is no
 longer the one it was loaded with, since the portal sometimes publishes a
 month again. A month whose hash is unknown, on the portal or in the load
 log (a month loaded from a local file without one), is never reloaded.
+Last, it joins the months of presentations whose BNF code changed
+(\code{\link[=join_code_changes]{join_code_changes()}}), which every load also does: here for a release
+that brought a new list of changes when there was no month to load.
 }
 \details{
 With nothing to do it says so and returns, so that
