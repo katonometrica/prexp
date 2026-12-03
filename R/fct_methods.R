@@ -158,6 +158,21 @@ methods_sections <- function() {
           "that stopped before keeps its old ICB, which no longer exists."
         )),
         plain(paste(
+          "A drug is followed by its BNF code, and NHSBSA changes some codes each year, with",
+          "January's data; the months before keep the old code. A presentation whose code",
+          "changes appears as two: one that ends in December and one that starts in January.",
+          "If the change moves it to another chemical substance, the old substance shows a",
+          "fall that is the change of code, not of prescribing. In January 2026 the",
+          "beclometasone with formoterol inhalers, such as Fostair, moved from beclometasone",
+          "dipropionate to a chemical substance of their own (BeclometDiprop/Formoterol)."
+        )),
+        plain(paste(
+          "Practices that close or merge are not linked. A practice's figures end with its",
+          "last month, and after a merger the practice that took its patients shows a rise.",
+          "The data does not say which practice that is, or whether a practice closed or",
+          "merged."
+        )),
+        plain(paste(
           "Prescriptions from unidentified prescribers, not linked to a practice (under 0.1% of",
           "items), count in national totals but cannot be searched as practices. Those coded",
           "to a commissioner also count in its region. Those under the national unidentified",

@@ -82,12 +82,31 @@ Exact `numeric` keeps the load check exact to the penny. No measure is ever nega
 - **Geography follows the commissioner**, not the location: a non-GP service can carry the ICB that commissions it, far from its postcode. Regional totals are therefore commissioning totals. The methods page says so.
 - **ICBs were reorganised in April 2026**: 202603 has 42 ICBs, 202604 has 36, with six new 5-character codes (for example `Z9B2Z`, NHS West and North London). The rolling window crosses the change. `dim_practice` keeps the region and ICB of each prescriber's own last month: a prescriber still prescribing after April 2026 is shown in its new ICB for every month, while one that stopped before keeps its old ICB, which no longer exists. The seven NHS England regions did not change.
 - Addresses and postcodes are empty strings for 57 identified prescribers (0.01% of items), mostly closed or merged practices.
+- **Prescribers that stop are not linked to a successor.** None of the 27 columns names one, so a merger looks like one code that ends and another that rises. Of the 10,078 identified prescriber codes in 202510 to 202609, 891 have their last month before 202609, with 863,945 items between them, 0.07% of the window's. Most prescribe now and then: 26 of them had a month of over 1,000 items, and 12 one of over 5,000. The data does not say which of those closed and which merged. The app shows each code's own series (spec §3.2), and the methods page says so.
 
 ## BNF codes
 
 - Chapters 01 to 19: 15-character presentation codes and 9-character chemical codes. Appliance and dressing chapters 20 to 23: 11-character presentation codes and 4-character chemical codes (for example `2003`). `dim_chemical` therefore uses the source's `BNF_CHEMICAL_SUBSTANCE_CODE`, not the first 9 characters of the presentation code.
 - Characters 10 and 11 of a 15-character code identify the product: `AA` is generic. Appliance codes do not follow this rule, so `is_generic` is NULL for chapters 20 to 23.
 - 21,565 presentations and 1,790 chemical substances in 202609. The codes follow the NHSBSA's version of the BNF classification as it was before BNF edition 70.
+
+**Codes change each January.** NHSBSA applies "the annual BNF version changes" with January's dispensing data and publishes the old and new presentation codes ([January 2026](https://www.nhsbsa.nhs.uk/node/14848), [January 2025](https://www.nhsbsa.nhs.uk/node/13905)). In EPD "the BNF presentation code prior to January 2026 data will remain unchanged", while NHSBSA's own ePACT2 "always uses the latest BNF code" for all historical data. So a recoded presentation has one code up to December and another from January, and a window of twelve months holds both unless it starts in a January.
+
+The January 2026 list, checked against 202510 to 202609 on 3 December 2026:
+
+| What | Count |
+| --- | --- |
+| Presentations in the list | 117: 116 with an old code and a new one, and one new presentation with no old code |
+| Old codes that become two new codes, a generic and a brand | 6, all HIV combinations coded until then under "Other HIV infection preparations" |
+| Presentations that also move to another chemical substance | 109, from 24 chemical codes to 28 |
+| In the window under both codes | 44: the old code up to 202512 (six of them last in 202510 or 202511), the new one from 202601 or later |
+| In the window under the old code only, or the new code only | 6 and 7 |
+| Not prescribed in the window under either code | 60 |
+| Items under those 44 old codes in 202512, and under the new ones in 202601 | 832,937 and 804,985, about 0.7% of each month's items |
+
+**The largest case is the beclometasone with formoterol inhalers:** Fostair, Luforbec and others, 16 presentations, all in the window under both codes. They moved from beclometasone dipropionate (`0302000C0`) to a chemical substance of their own (`0302000AB`, "BeclometDiprop/Formoterol"). Beclometasone dipropionate has 1,171,249 items in 202512 and 311,453 in 202601, a fall of 73% that is the change of code; the new substance starts at 803,643.
+
+**Decision.** The app shows every month under the code it was published with and does not join a code to the one that replaces it (spec §3.2). The methods page tells the reader, with this example. Joining them with NHSBSA's list is [#148](https://github.com/katonometrica/prexp/issues/148).
 
 ## v2 groups: findings to review in V2-03
 
