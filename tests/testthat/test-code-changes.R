@@ -238,9 +238,10 @@ test_that("a change is not joined before its new code is published, or without o
     expect_identical(nrow(joined), 0L)
     expect_loaded_as_oracle(con, months)
   }
-  # The new code was last seen before the change: not published with it yet
+  # The new code was last seen before the change: not published with it yet.
+  # The list is February's alone, and January's is not what is tested here.
   local_code_changes(202602L, pair$old, pair$new)
-  unchanged()
+  testthat::with_mocked_bindings(unchanged(), januaries_without_changes = function() 202601L)
   # One old code, two new ones
   third <- setdiff(oracle_fact(202512L)$bnf_code, unlist(pair))[1]
   local_code_changes(202601L, c(pair$old, pair$old), c(pair$new, third))
@@ -293,6 +294,68 @@ test_that("load_latest() joins with a new list when there is no month to load", 
   expect_match(messages, "rows moved to new codes in 202512\n$", all = FALSE)
   con <- local_test_db("owner", dbname = dbname)
   expect_loaded_as_rows(con, recoded_rows(months, pair, 202601L))
+})
+
+test_that("a January without its list fails the run that loads a month, and no other", {
+  pair <- recoded_pair()
+  dbname <- local_loaded_db(202512L)
+  con <- local_test_db("owner", dbname = dbname)
+  dir <- withr::local_tempdir()
+  # The package has another year's list only
+  local_code_changes(202501L, pair$old, pair$new)
+  missing <- "NHSBSA's list of the BNF codes that changed with 202601 is not in the package"
+
+  # January's month arrives: it is loaded as published, and then the run fails
+  local_portal(dir, published = c(202512L, 202601L))
+  expect_error(
+    suppressMessages(load_latest(dbname = dbname)),
+    paste("202601 is loaded, but", missing),
+    fixed = TRUE
+  )
+  expect_identical(load_log(con)$status, c("loaded", "loaded"))
+  expect_loaded_as_oracle(con, c(202512L, 202601L))
+
+  # A run with nothing to load says so and does not fail, nor does the join
+  messages <- testthat::capture_messages(done <- load_latest(dbname = dbname))
+  expect_identical(nrow(done), 0L)
+  expect_match(messages, "^Nothing to load", all = FALSE)
+  expect_match(messages, missing, fixed = TRUE, all = FALSE)
+  expect_message(join_code_changes(dbname), missing, fixed = TRUE)
+
+  # A January that NHSBSA published with no code changed needs no list
+  testthat::with_mocked_bindings(
+    expect_silent(join_code_changes(dbname)),
+    januaries_without_changes = function() 202601L
+  )
+
+  # The month after it fails too, while the list is missing
+  local_portal(dir, published = c(202512L, 202601L, 202602L))
+  expect_error(
+    suppressMessages(load_latest(dbname = dbname)),
+    paste("202602 is loaded, but", missing),
+    fixed = TRUE
+  )
+  expect_loaded_as_oracle(con, c(202512L, 202601L, 202602L))
+
+  # With the list in the package, a run joins and has nothing more to say
+  local_code_changes(202601L, pair$old, pair$new)
+  messages <- testthat::capture_messages(load_latest(dbname = dbname))
+  expect_match(messages, "rows moved to new codes in 202512\n$", all = FALSE)
+  expect_false(any(grepl("not in the package", messages, fixed = TRUE)))
+})
+
+test_that("a January that starts the window, or an empty one, needs no list", {
+  dbname <- local_migrated_db()
+  con <- local_test_db("loader", dbname = dbname)
+  expect_identical(unlisted_januaries(con, 202501L), integer())
+  for (ym in c(202601L, 202602L)) {
+    suppressMessages(load_fixture(ym, dbname))
+  }
+  # Nothing is before January, so nothing is left unjoined
+  expect_identical(unlisted_januaries(con, 202501L), integer())
+  pair <- recoded_pair()
+  local_code_changes(202501L, pair$old, pair$new)
+  expect_silent(join_code_changes(dbname))
 })
 
 test_that("two joins, or a join and a load, never run at once", {
