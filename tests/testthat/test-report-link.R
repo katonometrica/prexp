@@ -293,7 +293,7 @@ test_that("a link opened while the window cannot be fetched waits for it", {
   expect_identical(now, list(link_window))
 })
 
-test_that("an item's subject is the option its view's search would offer", {
+test_that("an item's subject is an option of its view's search", {
   expect_identical(
     search_option(link_drug),
     list(
