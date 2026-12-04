@@ -158,6 +158,8 @@ mod_search_server <- function(id, fetch, type = c("drug", "practice"), preset = 
 
 # The matches as the dropdown's options, in the fetch's order. The value
 # carries the level, since chemical and presentation ids are numbered apart.
+# Under its name each option says what it is and its code, and a chemical
+# substance that shares its name with another, its BNF chapter too.
 search_options <- function(found, type) {
   if (nrow(found) == 0L) {
     return(list())
@@ -168,8 +170,15 @@ search_options <- function(found, type) {
     code <- found$code
     value <- paste0(level, ":", id)
     label <- ifelse(is.na(found$name), found$code, found$name)
-    meta <- paste(
-      ifelse(level == "chemical", "Chemical substance", "Presentation"), "\u00b7", found$code
+    # A chemical substance whose name another one has, with a code in another
+    # BNF chapter as a rule, is told apart by its chapter (P6-08)
+    chapter <- ifelse(
+      found$name_shared %in% TRUE & !is.na(found$bnf_chapter_name),
+      paste(" \u00b7", found$bnf_chapter_name), ""
+    )
+    meta <- paste0(
+      ifelse(level == "chemical", "Chemical substance", "Presentation"), " \u00b7 ", found$code,
+      chapter
     )
   } else {
     level <- rep("practice", nrow(found))

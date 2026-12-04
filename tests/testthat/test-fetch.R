@@ -33,7 +33,7 @@ test_that("each fetch returns a tibble with its documented columns and types", {
     fetch_search_drugs(con, "atorva"),
     c(
       level = chr, id = int, code = chr, name = chr, chemical_id = int,
-      chemical_name = chr, is_generic = lgl
+      chemical_name = chr, is_generic = lgl, bnf_chapter_name = chr, name_shared = lgl
     )
   )
   expect_columns(

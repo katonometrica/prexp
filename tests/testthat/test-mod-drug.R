@@ -10,7 +10,9 @@ drug_matches <- tibble::tibble(
   code = c("0212000B0", "0212000B0AAABAB"),
   name = c("Atorvastatin", "Atorvastatin 20mg tablets"),
   chemical_id = c(57L, 57L), chemical_name = c("Atorvastatin", "Atorvastatin"),
-  is_generic = c(NA, TRUE)
+  is_generic = c(NA, TRUE),
+  bnf_chapter_name = c("Cardiovascular System", "Cardiovascular System"),
+  name_shared = c(FALSE, NA)
 )
 
 drug_series_rows <- tibble::tibble(

@@ -95,21 +95,27 @@ copy_text <- function(app, text) {
   app$run_js("document.activeElement.remove();")
 }
 
-# Picks a drug or a practice with a view's search box: types the text, over
-# a pick the box holds too, waits for the server's matches in the box's own
-# list, and clicks the option with the value given ("chemical:<id>",
-# "practice:<id>")
-search_pick <- function(app, view, text, value) {
-  input <- paste0(view, "-search-pick")
-  box <- sprintf("document.getElementById('%s').selectize", input)
-  # The pick the box holds, if any: the wait below is for the new one
-  before <- app$get_value(input = input)
+# Types text into a view's search box, over a pick the box holds too, and
+# waits for the server's matches in the box's own list: the JavaScript that
+# names the option with the value given ("chemical:<id>", "practice:<id>")
+search_type <- function(app, view, text, value) {
+  box <- sprintf("document.getElementById('%s-search-pick').selectize", view)
   app$run_js(paste0(box, ".focus();"))
   type_keys(app, text)
   # The box took the keys
   expect_identical(app$get_js(paste0(box, ".$control_input.val()")), text)
   option <- sprintf("%s.$dropdown[0].querySelector(\"[data-value='%s']\")", box, value)
   app$wait_for_js(paste(option, "!== null"))
+  option
+}
+
+# Picks a drug or a practice with a view's search box: types the text, as
+# above, and clicks the option with the value given
+search_pick <- function(app, view, text, value) {
+  input <- paste0(view, "-search-pick")
+  # The pick the box holds, if any: the wait below is for the new one
+  before <- app$get_value(input = input)
+  option <- search_type(app, view, text, value)
   app$run_js(paste0(option, ".click();"))
   app$wait_for_value(input = input, ignore = list(NULL, "", before))
   app$wait_for_idle()
@@ -281,6 +287,35 @@ test_that("flow 1: a drug's monthly series, then the same in another measure", {
     app$get_text("#drug-title"),
     paste0(other$name, ", ", format_month_range(span[1], span[2]))
   )
+  # One name with a code in each of two BNF chapters, the inhalers' and the
+  # nasal sprays': the list tells them apart by the chapter (P6-08)
+  twins <- fetch_search_drugs(con, "beclometasone dip")
+  twins <- twins[twins$level == "chemical" & twins$name == "Beclometasone dipropionate", ]
+  twins <- twins[order(twins$code), ]
+  expect_identical(twins$code, c("0302000C0", "1202010C0"))
+  expect_identical(twins$bnf_chapter_name, c("Respiratory System", "Ear, Nose and Oropharynx"))
+  option <- search_type(app, "drug", "beclometasone dip", paste0("chemical:", twins$id[1]))
+  listed <- vapply(twins$id, function(id) {
+    app$get_js(sprintf(
+      paste0(
+        "document.getElementById('drug-search-pick').selectize.$dropdown[0]",
+        ".querySelector(\"[data-value='chemical:%d'] .prexp-option-meta\").textContent"
+      ),
+      id
+    ))
+  }, "")
+  expect_identical(
+    listed, paste("Chemical substance \u00b7", twins$code, "\u00b7", twins$bnf_chapter_name)
+  )
+  # A pick of one shows that one
+  app$run_js(paste0(option, ".click();"))
+  app$wait_for_value(
+    input = "drug-search-pick", ignore = list(NULL, "", paste0("chemical:", other$id))
+  )
+  app$wait_for_idle()
+  expect_identical(app$get_value(input = "drug-search-pick"), paste0("chemical:", twins$id[1]))
+  shown <- table_cells(app, "#drug-presentations")
+  expect_true(all(startsWith(shown[[2]], "0302000C0")))
 })
 
 test_that("flow 2: a practice's top drugs, page by page", {

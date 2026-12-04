@@ -99,7 +99,9 @@ fetch_regions <- function(con) {
 #' with it. Two characters match a name that starts with them, or has a word,
 #' after a space, that does. A code typed in full ranks first, then names by
 #' their similarity to `q`, then matches by code alone. Only codes with data
-#' in the window are searched.
+#' in the window are searched. The BNF gives a drug a chemical substance code
+#' for each of its uses, so several can have one name: `name_shared` marks
+#' them, and `bnf_chapter_name` tells most of them apart.
 #'
 #' @inheritParams fetch_window
 #' @param q Search text, 2 to 100 characters once spaces at either end and
@@ -109,9 +111,12 @@ fetch_regions <- function(con) {
 #'   `"presentation"`), `id` (integer, the chemical's or presentation's id:
 #'   chemicals and presentations number their ids apart, so a match is known
 #'   by `level` and `id` together), `code` (BNF code), `name`, `chemical_id`
-#'   (integer), `chemical_name` and `is_generic` (logical: `NA` for a
+#'   (integer), `chemical_name`, `is_generic` (logical: `NA` for a
 #'   chemical, and for an appliance, BNF chapters 20 to 23, which is neither
-#'   brand nor generic).
+#'   brand nor generic), `bnf_chapter_name` (the name of the match's BNF
+#'   chapter) and `name_shared` (logical: whether another chemical substance
+#'   with data in the window has this one's name, as a drug with a code in
+#'   each of several chapters does; `NA` for a presentation).
 #' @family fetch functions
 #' @examples
 #' \dontrun{
