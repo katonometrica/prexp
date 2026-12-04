@@ -831,6 +831,14 @@ load_window <- function(n = window_months(), dbname = NULL) {
 #' with an error naming the month, so the command exits with a non-zero status
 #' and the scheduler's failure alert fires; the next run carries on.
 #'
+#' NHSBSA changes codes with each January's data, and the join needs its list
+#' of them, which someone adds to the package each year. While a January in
+#' the window has none, a run that loaded a month ends with an error that
+#' names the January, after the load and the join, so that the alert fires
+#' when January's month arrives and with each month after it. A run with
+#' nothing to load only says so, and exits with status 0: a scheduler that
+#' disables a task after a run of failures must not stop the loads for it.
+#'
 #' @param dbname Database name; defaults to `PREXP_DB_NAME`.
 #' @return A data frame with one row per month loaded or reloaded:
 #'   `year_month`, `source_rows`, `loaded_rows`, `seconds` and `reloaded`
@@ -839,6 +847,17 @@ load_window <- function(n = window_months(), dbname = NULL) {
 load_latest <- function(dbname = NULL) {
   done <- load_published(dbname)
   join_code_changes(dbname)
+  if (nrow(done) > 0L) {
+    con <- db_connect("loader", dbname = dbname)
+    unlisted <- tryCatch(unlisted_januaries(con), finally = DBI::dbDisconnect(con))
+    if (length(unlisted) > 0L) {
+      stop(
+        toString(done$year_month), if (nrow(done) == 1L) " is" else " are", " loaded, but ",
+        unlisted_text(unlisted), " Each run that loads a month ends with this error until then.",
+        call. = FALSE
+      )
+    }
+  }
   invisible(done)
 }
 

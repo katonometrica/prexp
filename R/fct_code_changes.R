@@ -53,6 +53,36 @@ check_code_changes <- function(changes) {
   changes
 }
 
+# Januaries whose data NHSBSA published with no code changed: none so far. A
+# January that is neither here nor in the list is one whose list has not been
+# added to the package (docs/runbook.md, Routine).
+januaries_without_changes <- function() integer()
+
+#' The Januaries in the window whose list of code changes is missing
+#'
+#' NHSBSA changes codes with January's data, so a January loaded after another
+#' month needs its list for the months before it to be joined: rows in the
+#' package's list, or the month among [januaries_without_changes()]. A January
+#' that is the window's first month has nothing before it to join.
+#'
+#' @param con A connection that can read `core.load_log`.
+#' @param listed The months the package has a list for.
+#' @return The months, as `YYYYMM`; none when no list is missing.
+#' @noRd
+unlisted_januaries <- function(con, listed = code_changes()$changed) {
+  later <- loaded_months(con)[-1L]
+  setdiff(later[later %% 100L == 1L], c(listed, januaries_without_changes()))
+}
+
+# What a run says while a January's list is missing
+unlisted_text <- function(unlisted) {
+  paste0(
+    "NHSBSA's list of the BNF codes that changed with ", toString(unlisted),
+    " is not in the package: the presentations whose code changed then are not joined, and ",
+    "show as two series. Add it (docs/runbook.md, Routine)."
+  )
+}
+
 #' Join the months of presentations whose code changed
 #'
 #' On an owner connection, with the load lock held. In one transaction: makes
@@ -66,6 +96,9 @@ check_code_changes <- function(changes) {
 #' Running it again does nothing: a month's rows are under the new code. After
 #' the commit the months' partitions and the rollups are vacuumed; a failure
 #' there is only a warning, as after a swap.
+#'
+#' Last it says which January in the window has no list of its changes, if one
+#' has ([unlisted_januaries()]): those changes are not joined.
 #'
 #' @param con An owner connection.
 #' @return A data frame with one row per month joined: `year_month` and
@@ -121,6 +154,10 @@ join_codes <- function(con) {
       },
       error = not_vacuumed, interrupt = not_vacuumed
     )
+  }
+  unlisted <- unlisted_januaries(con, changes$changed)
+  if (length(unlisted) > 0L) {
+    message(unlisted_text(unlisted))
   }
   invisible(joined)
 }
@@ -192,6 +229,10 @@ join_month <- function(con, year_month) {
 #' across the change (spec section 4). [load_month()] and [load_latest()] run
 #' it after their loads; run it by hand after a release that brings a new
 #' list. With nothing to join it does nothing.
+#'
+#' The package needs NHSBSA's list for each January in the window that has a
+#' month before it. While one is missing, the join says so in a message, and
+#' the changes of that January stay as published, two series each.
 #'
 #' An advisory lock keeps it from running while a load does.
 #'

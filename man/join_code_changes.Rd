@@ -23,5 +23,9 @@ it after their loads; run it by hand after a release that brings a new
 list. With nothing to join it does nothing.
 }
 \details{
+The package needs NHSBSA's list for each January in the window that has a
+month before it. While one is missing, the join says so in a message, and
+the changes of that January stay as published, two series each.
+
 An advisory lock keeps it from running while a load does.
 }

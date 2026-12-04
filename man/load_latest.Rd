@@ -32,4 +32,12 @@ With nothing to do it says so and returns, so that
 \verb{Rscript -e "prexp::load_latest()"} exits with status 0. A failure stops
 with an error naming the month, so the command exits with a non-zero status
 and the scheduler's failure alert fires; the next run carries on.
+
+NHSBSA changes codes with each January's data, and the join needs its list
+of them, which someone adds to the package each year. While a January in
+the window has none, a run that loaded a month ends with an error that
+names the January, after the load and the join, so that the alert fires
+when January's month arrives and with each month after it. A run with
+nothing to load only says so, and exits with status 0: a scheduler that
+disables a task after a run of failures must not stop the loads for it.
 }
