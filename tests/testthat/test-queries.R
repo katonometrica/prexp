@@ -90,7 +90,10 @@ test_that("every query runs as the app role on loaded months, with its columns",
   columns <- list(
     window = c("first_month", "last_month", "months", "loaded_at"),
     regions = c("region_code", "region_name"),
-    search_drugs = c("level", "id", "code", "name", "chemical_id", "chemical_name", "is_generic"),
+    search_drugs = c(
+      "level", "id", "code", "name", "chemical_id", "chemical_name", "is_generic",
+      "bnf_chapter_name", "name_shared"
+    ),
     search_practices = c(
       "practice_id", "practice_code", "practice_name", "postcode", "icb_name", "region_name"
     ),
@@ -248,6 +251,61 @@ test_that("search: an exact code first, both levels, no unidentified prescriber,
     found <- run_query(app, "search_practices", q, 100L)$practice_code
     expect_false(any(found %in% unidentified$practice_code), label = q)
   }
+})
+
+test_that("search: a name shared with a chemical in the window, and the chapter last seen", {
+  dbname <- local_loaded_db(202609L)
+  app <- local_test_db("app", dbname = dbname)
+  owner <- local_test_db("owner", dbname = dbname)
+  # The fixture's beclometasone dipropionate has two codes: its inhalers and
+  # its nasal sprays
+  found <- function(q = "beclometasone dipropionate") {
+    res <- run_query(app, "search_drugs", q, 100L)
+    res <- res[res$level == "chemical" & res$name %in% "Beclometasone dipropionate", ]
+    res[order(res$code), c("code", "bnf_chapter_name", "name_shared")]
+  }
+  res <- found()
+  expect_identical(res$code, c("0302000C0", "1202010C0"))
+  expect_identical(res$bnf_chapter_name, c("Respiratory System", "Ear, Nose and Oropharynx"))
+  expect_identical(res$name_shared, c(TRUE, TRUE))
+  # Found by its code, a chemical says the same of its name
+  expect_identical(found("0302000C0")$name_shared, TRUE)
+  # A name of one code is not shared; a presentation has its own chapter, and
+  # no answer
+  res <- run_query(app, "search_drugs", "atorvastatin", 100L)
+  expect_identical(res$name_shared[res$level == "chemical" & res$name == "Atorvastatin"], FALSE)
+  expect_true(any(res$level == "presentation"))
+  expect_true(all(is.na(res$name_shared[res$level == "presentation"])))
+  expect_identical(unique(res$bnf_chapter_name), "Cardiovascular System")
+  # Among a chemical's presentations, the chapter's name is the most recently
+  # seen one's
+  inhalers <- DBI::dbGetQuery(owner, "
+    SELECT p.presentation_id FROM core.dim_presentation p
+    JOIN core.dim_chemical c USING (chemical_id)
+    WHERE c.chemical_code = '0302000C0' ORDER BY 1")$presentation_id
+  expect_gt(length(inhalers), 1L)
+  DBI::dbExecute(owner, "
+    UPDATE core.dim_presentation
+    SET bnf_chapter_name = 'A name since replaced', first_seen = 202608, last_seen = 202608
+    WHERE presentation_id <> $1 AND chemical_id = (
+      SELECT chemical_id FROM core.dim_chemical WHERE chemical_code = '0302000C0')",
+    params = list(inhalers[1])
+  )
+  expect_identical(found()$bnf_chapter_name[1], "Respiratory System")
+  # A chapter the source did not name
+  DBI::dbExecute(owner, "
+    UPDATE core.dim_presentation SET bnf_chapter_name = NULL WHERE presentation_id = $1",
+    params = list(inhalers[1])
+  )
+  expect_identical(found()$bnf_chapter_name[1], NA_character_)
+  # The nasal sprays leave the window: the search no longer finds them, and
+  # the inhalers' name is their own
+  DBI::dbExecute(owner, "
+    UPDATE core.dim_chemical SET first_seen = 202608, last_seen = 202608
+    WHERE chemical_code = '1202010C0'")
+  res <- found()
+  expect_identical(res$code, "0302000C0")
+  expect_identical(res$name_shared, FALSE)
 })
 
 # The plan of a query with these values bound: as text, and as nodes

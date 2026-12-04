@@ -171,19 +171,23 @@ oracle_practices <- function(months = fixture_months()) {
   do.call(rbind, unname(out))
 }
 
-# Each presentation's chemical substance, name (from the latest month) and
-# whether it is generic: characters 10 and 11 are AA, except in the appliance
-# chapters 20 to 23, where the rule does not hold and the answer is NA
+# Each presentation's chemical substance, name (from the latest month), BNF
+# chapter's name (what follows the number in "05: Infections") and whether it
+# is generic: characters 10 and 11 are AA, except in the appliance chapters 20
+# to 23, where the rule does not hold and the answer is NA
 oracle_presentations <- function(months = fixture_months()) {
   rows <- fixture_rows(months)
   rows <- rows[order(rows$BNF_PRESENTATION_CODE, -rows$year_month), ]
   rows <- rows[!duplicated(rows$BNF_PRESENTATION_CODE), ]
   code <- rows$BNF_PRESENTATION_CODE
+  chapter <- rows$BNF_CHAPTER_PLUS_CODE
+  numbered <- grepl("^[0-9]+: ", chapter)
   data.frame(
     bnf_code = code,
     bnf_description = empty_na(rows$BNF_PRESENTATION_NAME),
     chemical_code = rows$BNF_CHEMICAL_SUBSTANCE_CODE,
     chemical_name = empty_na(rows$BNF_CHEMICAL_SUBSTANCE),
+    bnf_chapter_name = ifelse(numbered, empty_na(sub("^[0-9]+: ", "", chapter)), NA_character_),
     is_generic = ifelse(substr(code, 1L, 2L) %in% c("20", "21", "22", "23"), NA,
                         substr(code, 10L, 11L) == "AA")
   )

@@ -366,19 +366,27 @@ test_that("fetch_search_drugs() matches names and code prefixes, whatever the ca
   con <- fixture_app()
   info <- presentations()
   ids <- code_ids(con)
-  chemicals <- unique(info[c("chemical_code", "chemical_name")])
+  # A chemical's chapter is its presentations', which agree; its name is
+  # shared when another code has it
+  chemicals <- unique(info[c("chemical_code", "chemical_name", "bnf_chapter_name")])
+  expect_identical(anyDuplicated(chemicals$chemical_code), 0L)
+  codes_of_name <- table(chemicals$chemical_name)
+  shared <- unname(as.vector(codes_of_name[chemicals$chemical_name]) > 1L)
+  expect_gt(sum(shared), 0L)
   drugs <- rbind(
     data.frame(
       level = "chemical", id = unname(ids$chemical[chemicals$chemical_code]),
       code = chemicals$chemical_code, name = chemicals$chemical_name,
       chemical_id = unname(ids$chemical[chemicals$chemical_code]),
-      chemical_name = chemicals$chemical_name, is_generic = NA
+      chemical_name = chemicals$chemical_name, is_generic = NA,
+      bnf_chapter_name = chemicals$bnf_chapter_name, name_shared = shared
     ),
     data.frame(
       level = "presentation", id = unname(ids$presentation[info$bnf_code]),
       code = info$bnf_code, name = info$bnf_description,
       chemical_id = unname(ids$chemical[info$chemical_code]),
-      chemical_name = info$chemical_name, is_generic = info$is_generic
+      chemical_name = info$chemical_name, is_generic = info$is_generic,
+      bnf_chapter_name = info$bnf_chapter_name, name_shared = NA
     )
   )
   matching <- function(q) {
@@ -386,8 +394,10 @@ test_that("fetch_search_drugs() matches names and code prefixes, whatever the ca
     drugs[in_name | startsWith(drugs$code, toupper(q)), ]
   }
   keys <- c("level", "code")
-  # A name that contains the text, ignoring case: every column of every row
-  for (q in c("atorva", "ATORVA", "AtOrVa", "cream")) {
+  # A name that contains the text, ignoring case: every column of every row.
+  # Beclometasone dipropionate and hydrocortisone have a code in each of two
+  # or three chapters; aripiprazole's two are in one
+  for (q in c("atorva", "ATORVA", "AtOrVa", "cream", "beclomet", "hydrocortisone", "aripip")) {
     expected <- matching(q)
     expect_gt(nrow(expected), 0L)
     expect_lte(nrow(expected), 100L)

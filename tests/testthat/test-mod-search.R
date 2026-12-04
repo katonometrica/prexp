@@ -7,7 +7,9 @@ drug_rows <- tibble::tibble(
   code = c("0212000B0", "0212000B0AAABAB"),
   name = c("Atorvastatin", "Atorvastatin 20mg tablets"),
   chemical_id = c(57L, 57L), chemical_name = c("Atorvastatin", "Atorvastatin"),
-  is_generic = c(NA, TRUE)
+  is_generic = c(NA, TRUE),
+  bnf_chapter_name = c("Cardiovascular System", "Cardiovascular System"),
+  name_shared = c(FALSE, NA)
 )
 
 practice_rows <- tibble::tibble(
@@ -112,6 +114,42 @@ test_that("the dropdown gets the matches in the fetch's order, with level and co
       level = "practice", id = 12L, code = "N81655"
     ))
   )
+})
+
+test_that("a chemical substance that shares its name shows its BNF chapter, and no other match", {
+  dot <- intToUtf8(0xB7)
+  rows <- tibble::tibble(
+    level = c("chemical", "chemical", "chemical", "chemical", "presentation"),
+    id = c(762L, 1219L, 488L, 9L, 26L),
+    code = c("0302000C0", "1202010C0", "0302000AB", "1304000C0", "1304000C0AAAAAA"),
+    name = c(
+      "Beclometasone dipropionate", "Beclometasone dipropionate", "BeclometDiprop/Formoterol",
+      "Beclometasone dipropionate", "Beclometasone 0.025% cream"
+    ),
+    chemical_id = c(762L, 1219L, 488L, 9L, 9L),
+    chemical_name = c(name[1:4], "Beclometasone dipropionate"),
+    is_generic = c(NA, NA, NA, NA, TRUE),
+    # The fourth has no chapter name: the source gave none
+    bnf_chapter_name = c(
+      "Respiratory System", "Ear, Nose and Oropharynx", "Respiratory System", NA, "Skin"
+    ),
+    name_shared = c(TRUE, TRUE, FALSE, TRUE, NA)
+  )
+  options <- search_options(rows, "drug")
+  expect_identical(
+    vapply(options, function(o) o$meta, ""),
+    c(
+      paste("Chemical substance", dot, "0302000C0", dot, "Respiratory System"),
+      paste("Chemical substance", dot, "1202010C0", dot, "Ear, Nose and Oropharynx"),
+      paste("Chemical substance", dot, "0302000AB"),
+      paste("Chemical substance", dot, "1304000C0"),
+      paste("Presentation", dot, "1304000C0AAAAAA")
+    )
+  )
+  # Nothing else of an option changes with it
+  expect_identical(vapply(options, function(o) o$label, ""), rows$name)
+  expect_identical(vapply(options, function(o) o$value, ""), paste0(rows$level, ":", rows$id))
+  expect_identical(vapply(options, function(o) o$code, ""), rows$code)
 })
 
 test_that("an answer goes to its box, as the custom message search.js listens for", {
@@ -244,6 +282,28 @@ test_that("on the fixture database, matches arrive while typing", {
   labels <- vapply(sent$options[[length(sent$options)]], function(o) o$label, "")
   expect_true("Atorvastatin" %in% labels)
   expect_true(all(grepl("atorva", labels, ignore.case = TRUE)))
+})
+
+test_that("on the fixture database, a shared name's chapters reach the list", {
+  sent <- local_sent()
+  con <- fixture_app()
+  fetch <- function(q) fetch_search_drugs(con, q, limit = 20L)
+  shiny::testServer(mod_search_server, args = list(fetch = fetch, type = "drug"), {
+    session$setInputs(query = "beclometasone dip")
+    session$elapse(400)
+  })
+  options <- sent$options[[length(sent$options)]]
+  meta <- vapply(options, function(o) o$meta, "")
+  names(meta) <- vapply(options, function(o) o$code, "")
+  dot <- intToUtf8(0xB7)
+  # The inhalers' and the nasal sprays', under one name
+  expect_identical(
+    meta[["0302000C0"]], paste("Chemical substance", dot, "0302000C0", dot, "Respiratory System")
+  )
+  expect_identical(
+    meta[["1202010C0"]],
+    paste("Chemical substance", dot, "1202010C0", dot, "Ear, Nose and Oropharynx")
+  )
 })
 
 test_that("the search box is a selectize input that loads through search.js", {

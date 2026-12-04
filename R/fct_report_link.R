@@ -225,11 +225,13 @@ link_open <- function(values, window, subject, sent, report, restoring, session)
   invisible(restored)
 }
 
-#' An item's subject as the option its view's search would offer
+#' An item's subject as an option of its view's search
 #'
 #' @param item A report item, whose subject the database has given
 #'   ([link_restore()]).
-#' @return A list as [search_options()] gives each option.
+#' @return A list as [search_options()] gives each option, without the BNF
+#'   chapter that a chemical substance of a shared name has there: the option
+#'   is the box's pick, the only one it holds, with none to be told from.
 #' @noRd
 search_option <- function(item) {
   params <- item$params
