@@ -313,10 +313,28 @@ pptx_methods <- function(deck, page) {
 
 # A slide's title, in the theme's font for titles, IBM Plex Sans too
 pptx_slide_title <- function(deck, title) {
-  prop <- officer::fp_text_lite(font.size = 24, color = export_palette()[["text"]])
+  prop <- officer::fp_text_lite(font.size = title_size(title), color = export_palette()[["text"]])
   officer::ph_with(
     deck, officer::fpar(officer::ftext(title, prop)), location = officer::ph_location_type("title")
   )
+}
+
+# The room in the master's title box, its insets taken off, in inches: two
+# lines at 24 points
+title_room <- list(width = 11.8, height = 1.15)
+
+# A title's size, in points: 24, or smaller when that would take more lines
+# than the title box holds, as a long label with its measure and months can,
+# so that it does not spill over the summary under it. At 16, the longest
+# title a label can give, a table's continued, takes three lines.
+title_size <- function(title) {
+  for (size in c(24, 20)) {
+    if (sum(text_lines(title, size, title_room$width)) * size * export_line / 72 <=
+          title_room$height) {
+      return(size)
+    }
+  }
+  16
 }
 
 # Lines of text in a box of their own, a paragraph each, in the theme's font

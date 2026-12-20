@@ -12,14 +12,21 @@
 app_server <- function(con, cache = NULL) {
   function(input, output, session) {
     # The window, or NULL when it cannot be fetched: the footer says so, and the
-    # cause goes to the app's log, not to the page
-    window <- shiny::reactive({
-      tryCatch(fetch_window(con), error = function(e) {
-        message("The data window could not be fetched: ", conditionMessage(e))
-        # Try again in a while: the views wait for it
-        shiny::invalidateLater(window_retry_ms)
-        NULL
-      })
+    # cause goes to the app's log, not to the page. A session can stay open
+    # across a load, which adds a month and drops the oldest, so the window is
+    # read again every minute, and sooner while it cannot be fetched; the
+    # views change only when it does (a reactiveVal given an identical value
+    # tells no one).
+    window <- shiny::reactiveVal(read_window(con))
+    started <- FALSE
+    shiny::observe({
+      if (started) {
+        window(read_window(con))
+      }
+      started <<- TRUE
+      shiny::invalidateLater(
+        if (is.null(shiny::isolate(window()))) window_retry_ms else window_check_ms
+      )
     })
     fetches <- app_fetches(con, cache, window)
     # The session's report, which the views' pin buttons and the Report tab
@@ -51,8 +58,19 @@ app_server <- function(con, cache = NULL) {
   }
 }
 
-# How long the app waits before fetching the window again, when it could not
+# How long a session waits before reading the window again: when it could
+# not, and when it could, to see a month loaded meanwhile
 window_retry_ms <- 10000
+window_check_ms <- 60000
+
+# The data window, or NULL when it cannot be fetched, with the cause in the
+# app's log
+read_window <- function(con) {
+  tryCatch(fetch_window(con), error = function(e) {
+    message("The data window could not be fetched: ", conditionMessage(e))
+    NULL
+  })
+}
 
 # The footer's words for the window: its months, or that nothing is loaded
 window_text <- function(window) {

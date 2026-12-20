@@ -106,15 +106,19 @@ months_controls <- function(ns, window, from = NULL, to = NULL) {
 }
 
 # The months chosen, first and last, in order; the whole window until the
-# controls exist
+# controls exist. A month that has left the window, as one chosen before a
+# load dropped it, is the window's end on its side, as months_controls()
+# draws it again: a fetch never asks for a month that has no data.
 chosen_months <- function(from, to, window) {
   months <- months_of_window(window)
   if (length(months) == 0L) {
     return(NULL)
   }
-  from <- if (is.null(from)) min(months) else as.integer(from)
-  to <- if (is.null(to)) max(months) else as.integer(to)
-  sort(c(from, to))
+  kept <- function(value, default) {
+    value <- suppressWarnings(as.integer(value))
+    if (length(value) == 1L && value %in% months) value else default
+  }
+  sort(c(kept(from, min(months)), kept(to, max(months))))
 }
 
 # The measures a drug at a level can show: quantity only for a presentation,
@@ -137,7 +141,99 @@ measures_for_level <- function(level) {
 #' @noRd
 measure_control <- function(ns, measures, selected = NULL) {
   selected <- if (!is.null(selected) && selected %in% measures) selected else measures[[1]]
-  shiny::radioButtons(ns("measure"), "Measure", measures, selected = selected)
+  radio_buttons(ns("measure"), "Measure", measures, selected = selected)
+}
+
+#' A view's months and measure controls, and what they give
+#'
+#' Draws the controls from the window, with a link's months and measure put
+#' back ([view_restorer()]), and gives the view's months and measure, each
+#' told only when it changes, before anything that reads them (priority 110,
+#' above the readers' 100): a control's first value, the same as the view
+#' already shows, then draws nothing again, and a measure the view no longer
+#' offers is never fetched.
+#'
+#' @param input,output The view's.
+#' @param ns The view's namespace function.
+#' @param window A reactive: the data window.
+#' @param restorer The view's [view_restorer()].
+#' @param measures A reactive, or a function, of the measures offered, named
+#'   by their labels.
+#' @return A list of two reactives: `months`, the first and last month, and
+#'   `measure`.
+#' @noRd
+view_controls <- function(input, output, ns, window, restorer, measures) {
+  output$months_ui <- shiny::renderUI({
+    chosen <- restorer$months(
+      shiny::isolate(input$from), shiny::isolate(input$to), months_of_window(window())
+    )
+    months_controls(ns, window(), chosen$from, chosen$to)
+  })
+  output$measure_ui <- shiny::renderUI({
+    measure_control(ns, measures(), restorer$measure(shiny::isolate(input$measure), measures()))
+  })
+  list(
+    months = changes_only(
+      shiny::reactive(restorer$view_months(input$from, input$to, window())),
+      priority = 110
+    ),
+    measure = changes_only(
+      shiny::reactive(restorer$view_measure(input$measure, measures())),
+      priority = 110
+    )
+  )
+}
+
+# A view's title: its name until a pick, then the pick's label, and its
+# months once there are some
+view_title <- function(name, pick, months, what = "") {
+  if (is.null(pick)) {
+    return(name)
+  }
+  if (is.null(months)) {
+    return(pick$label)
+  }
+  paste0(pick$label, what, ", ", format_month_range(months[1], months[2]))
+}
+
+#' Radio buttons in shiny::radioButtons()' markup
+#'
+#' radioButtons() itself takes its value from a link's `_inputs_`, and stops
+#' when that has more than one element, so that the page or the control would
+#' not open. These take only `selected`: the views put back a link's measure
+#' themselves, and the server checks the value the browser sends.
+#'
+#' @param id The input's id.
+#' @param label The group's label.
+#' @param choices The values, named by their labels.
+#' @param selected The value checked.
+#' @param inline Whether the buttons sit in a row.
+#' @return Shiny UI, which radioButtons()' browser binding reads.
+#' @noRd
+radio_buttons <- function(id, label, choices, selected = choices[[1]], inline = FALSE) {
+  label_id <- paste0(id, "-label")
+  options <- lapply(seq_along(choices), function(i) {
+    value <- unname(choices[[i]])
+    button <- shiny::tags$label(
+      class = if (inline) "radio-inline",
+      shiny::tags$input(
+        type = "radio", name = id, value = value,
+        checked = if (identical(as.character(value), as.character(selected))) "checked"
+      ),
+      shiny::span(names(choices)[[i]])
+    )
+    if (inline) button else shiny::div(class = "radio", button)
+  })
+  shiny::div(
+    id = id,
+    class = paste(c(
+      "form-group shiny-input-radiogroup shiny-input-container",
+      if (inline) "shiny-input-container-inline"
+    ), collapse = " "),
+    role = "radiogroup", `aria-labelledby` = label_id,
+    shiny::tags$label(label, class = "control-label", id = label_id, `for` = id),
+    shiny::div(class = "shiny-options-group", options)
+  )
 }
 
 # The measure to show: the one chosen if the level allows it, else the first

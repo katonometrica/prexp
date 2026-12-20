@@ -1,5 +1,11 @@
 # prexp (development version)
 
+- **A page left open follows a month loaded** (#155): a session read the data's window once, so a page opened before a load still offered the month the load dropped, and showed it as a month without prescribing, at 0. A session now reads the window again every minute, and its views change only when a month is loaded; a range that starts or ends in a month that has left the window is moved into it. From a review of the whole repository, with these smaller fixes:
+  - A link that gives a view's Measure buttons two values no longer stops them: they are drawn as the Report tab's format buttons are.
+  - A slide's title is smaller when it would not fit its box in two lines, so that a long label does not spill over the summary under it.
+  - `fetch_task()` is removed: no view's fetch takes 100 ms, and the exports are what the background workers run. The three views share the wiring of their months and measure controls, and one function escapes text for HTML and XML.
+  - A test shows that a round count, such as 100,000 rows, reaches an `int8` parameter whole.
+
 - **The search tells chemical substances of the same name apart** (#153): the BNF gives a drug one chemical substance code for each of its uses, so the search listed "Beclometasone dipropionate" three times, with a code under each. A chemical substance whose name another one shares now shows its BNF chapter after its code: Respiratory System, Ear, Nose and Oropharynx, or Skin. In the twelve months to September 2026, 122 names are shared by 301 codes. For 34 of them two of the codes are in one chapter, and still differ by their codes alone. `fetch_search_drugs()` returns two more columns, `bnf_chapter_name` and `name_shared`.
 
 - **A load says when a January's list of code changes is missing** (#151): the join of #148 needs NHSBSA's list of the codes that changed with each January's data, which someone adds to the package each year. Nothing checked that it was there. Now, once January's month is loaded after other months without its list, the join says so each time it runs, and the monthly load ends with an error after loading a month, so its alert fires when January's month arrives and with each month after it. A run with nothing to load does not fail.

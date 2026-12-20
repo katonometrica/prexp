@@ -1,15 +1,22 @@
-# The background workers (P4-07): a fetch run on a mirai daemon through the
-# fetch_task() wrapper, on the daemon's own connection, the daemons' start and
+# The background workers (P4-07): a fetch run on a mirai daemon, as an
+# export's fetches run, on the daemon's own connection; the daemons' start and
 # stop, and the timing lines they leave in the app's output.
 
-# Runs the event loop until the task is no longer running
-wait_for <- function(task, timeout = 60) {
-  deadline <- Sys.time() + timeout
-  while (shiny::isolate(task$status()) == "running" && Sys.time() < deadline) {
-    later::run_now(0.1)
-  }
-  shiny::isolate(task$status())
+# Runs one of the fetch functions on a daemon, on its connection, and gives
+# back its result, or the error value mirai gives for a failure
+on_worker <- function(name, ...) {
+  mirai::call_mirai(mirai::mirai(
+    do.call(getExportedValue("prexp", name), c(list(asNamespace("prexp")$worker$con), args)),
+    name = name, args = list(...)
+  ))$data
 }
+
+# The script's lines that fetch the window on its worker and say how it went
+worker_window <- c(
+  "m <- mirai::mirai(asNamespace('prexp')$fetch_window(asNamespace('prexp')$worker$con))",
+  "failed <- mirai::is_error_value(mirai::call_mirai(m)$data)",
+  "cat('STATUS', if (failed) 'error' else 'success', '\\n')"
+)
 
 # Runs `code` in an Rscript of its own, with the package loaded and one worker
 # started on `dbname`, and gives back the lines of its standard output, where
@@ -26,13 +33,6 @@ run_with_worker <- function(code, dbname, before = character()) {
       "ns$start_workers(1L, setup = quote(%s), dbname = '%s')",
       paste(deparse(worker_setup()), collapse = " "), dbname
     ),
-    "run_task <- function(task) {",
-    "  deadline <- Sys.time() + 60",
-    "  while (shiny::isolate(task$status()) == 'running' && Sys.time() < deadline) {",
-    "    later::run_now(0.1)",
-    "  }",
-    "  cat('STATUS', shiny::isolate(task$status()), '\\n')",
-    "}",
     code,
     "ns$stop_workers()"
   ), script)
@@ -49,7 +49,7 @@ run_with_worker <- function(code, dbname, before = character()) {
 
 timing_lines <- function(lines) grep("{\"time\":", lines, fixed = TRUE, value = TRUE)
 
-test_that("a worker fetches on its own connection", {
+test_that("a worker connects as the app", {
   dbname <- local_fixture_db()
   app <- local_test_db("app", dbname = dbname)
   worker_connect(dbname)
@@ -57,12 +57,14 @@ test_that("a worker fetches on its own connection", {
     DBI::dbDisconnect(worker$con)
     worker$con <- NULL
   })
-  expect_identical(worker_fetch("fetch_window", list()), fetch_window(app))
-  expect_error(fetch_task("db_connect"), "No fetch function is called db_connect.")
-  expect_error(fetch_task("fetch_nothing"), "No fetch function is called fetch_nothing.")
+  expect_identical(fetch_window(worker$con), fetch_window(app))
+  expect_identical(
+    DBI::dbGetQuery(worker$con, "SELECT current_user AS u")$u,
+    DBI::dbGetQuery(app, "SELECT current_user AS u")$u
+  )
 })
 
-test_that("a fetch task runs on a daemon, with its arguments, and stops with the workers", {
+test_that("a daemon fetches on its own connection, and stops with the workers", {
   dbname <- local_fixture_db()
   app <- local_test_db("app", dbname = dbname)
   owner <- local_test_db("owner", dbname = dbname)
@@ -74,28 +76,19 @@ test_that("a fetch task runs on a daemon, with its arguments, and stops with the
   start_workers(1L, setup = worker_setup(), dbname = dbname)
   withr::defer(stop_workers())
   expect_identical(workers_connected(), 1L)
-  window <- fetch_task("fetch_window")
-  shiny::isolate(window$invoke())
-  expect_identical(wait_for(window), "success")
-  expect_identical(shiny::isolate(window$result()), fetch_window(app))
+  expect_identical(on_worker("fetch_window"), fetch_window(app))
   # A fetch with arguments
   chemical <- id_of(app, "chemical", "0212000B0")
   loaded <- fetch_window(app)
   span <- c(loaded$first_month, loaded$last_month)
-  series <- fetch_task("fetch_drug_series")
-  shiny::isolate(series$invoke("chemical", chemical, span, "items"))
-  expect_identical(wait_for(series), "success")
   expect_identical(
-    shiny::isolate(series$result()), fetch_drug_series(app, "chemical", chemical, span, "items")
+    on_worker("fetch_drug_series", "chemical", chemical, span, "items"),
+    fetch_drug_series(app, "chemical", chemical, span, "items")
   )
-  # An error comes back as the task's, and its cause goes to the log
-  profile <- fetch_task("fetch_practice_profile")
-  shiny::isolate(profile$invoke(NA))
-  expect_identical(wait_for(profile), "error")
-  expect_message(
-    expect_error(shiny::isolate(profile$result()), "`practice_id` must be one id", fixed = TRUE),
-    "A fetch failed: "
-  )
+  # A fetch that fails comes back as an error
+  failed <- on_worker("fetch_practice_profile", NA)
+  expect_true(mirai::is_error_value(failed))
+  expect_match(as.character(failed), "`practice_id` must be one id", fixed = TRUE)
   # Stopping the workers closes their connections
   stop_workers()
   expect_identical(mirai::status()$connections, 0L)
@@ -108,31 +101,6 @@ test_that("a fetch task runs on a daemon, with its arguments, and stops with the
   expect_identical(start_workers(0L), 0L)
 })
 
-test_that("a task answers its latest call only", {
-  dbname <- local_fixture_db()
-  app <- local_test_db("app", dbname = dbname)
-  start_workers(1L, setup = worker_setup(), dbname = dbname)
-  withr::defer(stop_workers())
-  chemical <- id_of(app, "chemical", "0212000B0")
-  span <- c(fetch_window(app)$first_month, fetch_window(app)$last_month)
-  series <- fetch_task("fetch_drug_series")
-  shiny::isolate(series$invoke("chemical", chemical, span, "items"))
-  shiny::isolate(series$invoke("chemical", chemical, span, "nic"))
-  seen <- character()
-  deadline <- Sys.time() + 60
-  repeat {
-    status <- shiny::isolate(series$status())
-    seen <- c(seen, status)
-    if (status != "running" || Sys.time() > deadline) break
-    later::run_now(0.05)
-  }
-  # Never the first call's result as the latest's
-  expect_identical(unique(seen), c("running", "success"))
-  expect_identical(
-    shiny::isolate(series$result()), fetch_drug_series(app, "chemical", chemical, span, "nic")
-  )
-})
-
 test_that("workers that cannot connect stop the start, and leave no daemon", {
   dbname <- local_fixture_db()
   local_test_db("app", dbname = dbname)
@@ -143,13 +111,10 @@ test_that("workers that cannot connect stop the start, and leave no daemon", {
   expect_identical(mirai::status()$connections, 0L)
 })
 
-test_that("a fetch run through the task leaves exactly one whole timing line", {
+test_that("a fetch on a worker leaves exactly one whole timing line", {
   dbname <- local_fixture_db()
   local_test_db("app", dbname = dbname)
-  lines <- run_with_worker(
-    c("task <- ns$fetch_task('fetch_window')", "shiny::isolate(task$invoke())", "run_task(task)"),
-    dbname
-  )
+  lines <- run_with_worker(worker_window, dbname)
   expect_true("STATUS success " %in% lines)
   timing <- timing_lines(lines)
   expect_length(timing, 1L)
@@ -171,7 +136,7 @@ test_that("the workers log with the app's key, and not at all when its log is of
     c(
       sprintf("con <- ns$db_connect('app', dbname = '%s')", dbname),
       "invisible(ns$fetch_window(con))",
-      "task <- ns$fetch_task('fetch_window')", "shiny::isolate(task$invoke())", "run_task(task)"
+      worker_window
     ),
     dbname, before = "Sys.unsetenv('PREXP_LOG_KEY')"
   )
@@ -179,10 +144,7 @@ test_that("the workers log with the app's key, and not at all when its log is of
   expect_length(records, 2L)
   expect_identical(records[[1]]$args, records[[2]]$args)
   # The log off in the app is off in its workers, whatever their environment
-  lines <- run_with_worker(
-    c("task <- ns$fetch_task('fetch_window')", "shiny::isolate(task$invoke())", "run_task(task)"),
-    dbname, before = "Sys.setenv(PREXP_LOG = 'off')"
-  )
+  lines <- run_with_worker(worker_window, dbname, before = "Sys.setenv(PREXP_LOG = 'off')")
   expect_true("STATUS success " %in% lines)
   expect_length(timing_lines(lines), 0L)
 })

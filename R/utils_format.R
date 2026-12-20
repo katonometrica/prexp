@@ -125,3 +125,12 @@ format_month_range <- function(first, last) {
     paste(format_month(first), "\u2013", format_month(last))
   }
 }
+
+# Text in HTML or XML, as an element's text or an attribute's value: drug and
+# practice names can hold <, >, & and "
+escape_markup <- function(text) {
+  text <- gsub("&", "&amp;", text, fixed = TRUE)
+  text <- gsub("<", "&lt;", text, fixed = TRUE)
+  text <- gsub(">", "&gt;", text, fixed = TRUE)
+  gsub("\"", "&quot;", text, fixed = TRUE)
+}

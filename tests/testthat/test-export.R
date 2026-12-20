@@ -1068,7 +1068,40 @@ test_that("an item's sheet name is short, unique and one Excel takes", {
   expect_lte(nchar(names[[2]]), 31L)
   expect_false(grepl("[\\[\\]:*?/\\\\]", names[[2]], perl = TRUE))
   expect_false(any(duplicated(names)))
-  expect_identical(xml_escape("a < b & \"c\" > d"), "a &lt; b &amp; &quot;c&quot; &gt; d")
+})
+
+test_that("a slide's title fits its box, smaller when it is long", {
+  height <- function(title, size) {
+    sum(text_lines(title, size, title_room$width)) * size * export_line / 72
+  }
+  short <- "Atorvastatin, Oct 2025 to Sep 2026"
+  expect_identical(title_size(short), 24)
+  # A label of the longest a link allows, with its measure and months
+  long <- paste0(
+    "Table: ", substr(strrep("Beclometasone dipropionate ", 8), 1, 200),
+    " \u00b7 net ingredient cost \u00b7 Oct 2025 to Sep 2026 (continued)"
+  )
+  expect_gt(height(long, 24), title_room$height)
+  expect_lt(title_size(long), 24)
+  expect_lte(height(long, title_size(long)), title_room$height)
+  expect_identical(title_size(long), 16)
+  # A label of 120 characters: three lines at 24 points, two at 20
+  medium <- paste0(
+    substr(strrep("Beclometasone dipropionate ", 8), 1, 120),
+    " \u00b7 net ingredient cost \u00b7 Oct 2025 to Sep 2026"
+  )
+  expect_identical(title_size(medium), 20)
+  expect_lte(height(medium, 20), title_room$height)
+  # In the deck, at that size
+  deck <- officer::read_pptx(template_file("report.pptx"))
+  deck <- pptx_slide_title(
+    officer::add_slide(deck, layout = "Title Only", master = "Office Theme"), long
+  )
+  slide <- deck$slide$get_slide(1L)$get()
+  runs <- xml2::xml_find_all(slide, ".//p:sp//a:r", xml2::xml_ns(slide))
+  expect_identical(xml2::xml_text(runs), long)
+  sizes <- xml2::xml_attr(xml2::xml_find_all(runs, "a:rPr", xml2::xml_ns(slide)), "sz")
+  expect_identical(sizes, as.character(title_size(long) * 100))
 })
 
 test_that("a long table goes on slides of its own, continued as needed", {
@@ -1454,8 +1487,32 @@ test_that("a link's value for the export's format cannot stop the page from open
   # The markup is radioButtons()', which the browser's binding reads
   choices <- c(`PowerPoint (.pptx)` = "pptx", `Word (.docx)` = "docx")
   expect_identical(
-    as.character(format_radio("report-format", "Export as", choices)),
+    as.character(radio_buttons("report-format", "Export as", choices, inline = TRUE)),
     as.character(shiny::radioButtons("report-format", "Export as", choices, inline = TRUE))
+  )
+})
+
+test_that("a link's value for a view's measure cannot stop its Measure buttons", {
+  ns <- shiny::NS("drug")
+  measures <- measures_for_level("chemical")
+  for (value in c("[\"items\",\"nic\"]", "{\"a\":1}", "\"none\"", "null")) {
+    search <- paste0("?_inputs_&drug-measure=", utils::URLencode(value, reserved = TRUE))
+    control <- NULL
+    expect_no_error(
+      control <- shiny:::withRestoreContext(
+        shiny:::RestoreContext$new(search), measure_control(ns, measures, "nic")
+      )
+    )
+    expect_match(as.character(control), "value=\"nic\" checked=\"checked\"", fixed = TRUE)
+  }
+  # As radioButtons() would draw it, stacked, with the chosen measure checked
+  expect_identical(
+    as.character(measure_control(ns, measures, "nic")),
+    as.character(shiny::radioButtons(ns("measure"), "Measure", measures, selected = "nic"))
+  )
+  expect_match(
+    as.character(measure_control(ns, measures, "no such measure")),
+    paste0("value=\"", measures[[1]], "\" checked=\"checked\""), fixed = TRUE
   )
 })
 
