@@ -296,7 +296,7 @@ xlsx_alt_text <- function(wb, sheet, alt) {
   }
   n <- as.integer(gsub("[^0-9]", "", target))
   # The words go into sub()'s replacement, where a backslash has a meaning
-  words <- gsub("\\", "\\\\", xml_escape(alt), fixed = TRUE)
+  words <- gsub("\\", "\\\\", escape_markup(alt), fixed = TRUE)
   wb$drawings[[n]] <- sub(
     "<xdr:cNvPr id=\"([0-9]+)\" name=\"([^\"]*)\"",
     paste0("<xdr:cNvPr id=\"\\1\" name=\"\\2\" descr=\"", words, "\""),
@@ -318,13 +318,6 @@ xlsx_chart_clean <- function(wb) {
   invisible(wb)
 }
 
-# Text as an XML attribute's value
-xml_escape <- function(text) {
-  text <- gsub("&", "&amp;", text, fixed = TRUE)
-  text <- gsub("<", "&lt;", text, fixed = TRUE)
-  text <- gsub(">", "&gt;", text, fixed = TRUE)
-  gsub("\"", "&quot;", text, fixed = TRUE)
-}
 
 # The Methods sheet's column, 120 of the base font's digits wide, as Excel
 # counts a column's width: about 10 inches where Excel draws Arial in IBM

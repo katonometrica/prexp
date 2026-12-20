@@ -44,31 +44,13 @@ mod_drug_server <- function(id, fetches, window, report = NULL, restore = NULL) 
     restorer <- view_restorer(restore)
     picked <- mod_search_server("search", fetches$search_drugs, "drug", restorer$pick)
 
-    output$months_ui <- shiny::renderUI({
-      chosen <- restorer$months(
-        shiny::isolate(input$from), shiny::isolate(input$to), months_of_window(window())
-      )
-      months_controls(ns, window(), chosen$from, chosen$to)
-    })
     measures <- shiny::reactive({
       pick <- picked()
       measures_for_level(if (is.null(pick)) "chemical" else pick$level)
     })
-    output$measure_ui <- shiny::renderUI({
-      measure_control(ns, measures(), restorer$measure(shiny::isolate(input$measure), measures()))
-    })
-    # The months and the measure, told only when they change, before anything
-    # that reads them (priority 100): a control's first value, the same as
-    # the view already shows, then draws nothing again, and a measure the new
-    # level does not allow is never fetched
-    months <- changes_only(
-      shiny::reactive(restorer$view_months(input$from, input$to, window())),
-      priority = 110
-    )
-    measure <- changes_only(
-      shiny::reactive(restorer$view_measure(input$measure, measures())),
-      priority = 110
-    )
+    controls <- view_controls(input, output, ns, window, restorer, measures)
+    months <- controls$months
+    measure <- controls$measure
     retries <- retry_clicks(input)
 
     series <- shiny::reactive({
@@ -84,16 +66,7 @@ mod_drug_server <- function(id, fetches, window, report = NULL, restore = NULL) 
       try_fetch(fetches$drug_presentations(pick$id, months()))
     })
 
-    output$title <- shiny::renderText({
-      pick <- picked()
-      if (is.null(pick)) {
-        return("Drug")
-      }
-      if (is.null(months())) {
-        return(pick$label)
-      }
-      paste0(pick$label, ", ", format_month_range(months()[1], months()[2]))
-    })
+    output$title <- shiny::renderText(view_title("Drug", picked(), months()))
 
     # What the body shows, told only when that changes: a message, or the
     # results' frame, whose chart and table then change in place

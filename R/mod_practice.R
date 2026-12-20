@@ -56,27 +56,9 @@ mod_practice_server <- function(id, fetches, window, page_size = 25L, report = N
       "search", fetches$search_practices, "practice", restorer$pick
     )
     measures <- practice_measures()
-
-    output$months_ui <- shiny::renderUI({
-      chosen <- restorer$months(
-        shiny::isolate(input$from), shiny::isolate(input$to), months_of_window(window())
-      )
-      months_controls(ns, window(), chosen$from, chosen$to)
-    })
-    output$measure_ui <- shiny::renderUI({
-      measure_control(ns, measures, restorer$measure(shiny::isolate(input$measure), measures))
-    })
-    # Told only when they change, before their readers (priority 100): a
-    # control's first value, the same as the view already shows, then draws
-    # nothing again
-    months <- changes_only(
-      shiny::reactive(restorer$view_months(input$from, input$to, window())),
-      priority = 110
-    )
-    measure <- changes_only(
-      shiny::reactive(restorer$view_measure(input$measure, measures)),
-      priority = 110
-    )
+    controls <- view_controls(input, output, ns, window, restorer, function() measures)
+    months <- controls$months
+    measure <- controls$measure
     # Two Try again buttons: the practice's (profile and totals), and its top
     # drugs', each fetching only what failed
     retries <- retry_clicks(input, "retry")
@@ -137,16 +119,7 @@ mod_practice_server <- function(id, fetches, window, page_size = 25L, report = N
       }
     })
 
-    output$title <- shiny::renderText({
-      pick <- picked()
-      if (is.null(pick)) {
-        return("Practice")
-      }
-      if (is.null(months())) {
-        return(pick$label)
-      }
-      paste0(pick$label, ", ", format_month_range(months()[1], months()[2]))
-    })
+    output$title <- shiny::renderText(view_title("Practice", picked(), months()))
 
     # What the body shows, told only when that changes: a message, or the
     # practice's frame, whose profile, chart and top drugs then change in place

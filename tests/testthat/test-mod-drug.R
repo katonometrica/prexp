@@ -219,6 +219,41 @@ test_that("the month controls offer the window's months, latest first", {
   expect_identical(chosen_months(NULL, NULL, drug_window), c(202510L, 202609L))
   expect_identical(chosen_months("202609", "202601", drug_window), c(202601L, 202609L))
   expect_null(chosen_months(NULL, NULL, NULL))
+  # A month that has left the window is the window's end on its side
+  expect_identical(chosen_months("202509", "202609", drug_window), c(202510L, 202609L))
+  expect_identical(chosen_months("202601", "202610", drug_window), c(202601L, 202609L))
+  expect_identical(chosen_months("x", "202601", drug_window), c(202510L, 202601L))
+  # A range chosen in reverse is moved by its months, not by its controls
+  expect_identical(chosen_months("202603", "202509", drug_window), c(202510L, 202603L))
+  # A range wholly outside the window is the whole window, as a link's is
+  expect_identical(chosen_months("202401", "202402", drug_window), c(202510L, 202609L))
+  expect_identical(clamp_range(c(202511L, 202702L), c(202510L, 202609L)), c(202511L, 202609L))
+})
+
+test_that("a month loaded with the view open moves its months; none is fetched without data", {
+  fake <- fake_drug_fetches()
+  window <- shiny::reactiveVal(drug_window)
+  shiny::testServer(
+    mod_drug_server,
+    args = list(fetches = fake$fetches, window = window),
+    {
+      pick_drug(session, "chemical:57")
+      session$setInputs(from = "202510", to = "202609")
+      expect_identical(last_call(fake$calls$series)$months, c(202510L, 202609L))
+      # A load adds Oct 2026 and drops Oct 2025, the range's first month
+      window(transform(drug_window, first_month = 202511L, last_month = 202610L))
+      session$flushReact()
+      months <- vapply(fake$calls$series, function(call) call$months[1], 1L)
+      expect_identical(months[length(months)], 202511L)
+      expect_false(any(months[-1] == 202510L))
+      expect_identical(output$title, "Atorvastatin, Nov 2025 \u2013 Sep 2026")
+      # The controls offer the new window, with the range kept inside it
+      controls <- as.character(output$months_ui$html)
+      expect_match(controls, "<option value=\"202610\">Oct 2026</option>", fixed = TRUE)
+      expect_no_match(controls, "202510", fixed = TRUE)
+      expect_match(controls, "<option value=\"202511\" selected>", fixed = TRUE)
+    }
+  )
 })
 
 test_that("the presentations table marks brand, generic and neither", {

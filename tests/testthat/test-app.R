@@ -304,6 +304,32 @@ test_that("a window that cannot be fetched is fetched again in a while", {
   expect_length(grep("The data window could not be fetched", logged, fixed = TRUE), 2L)
 })
 
+test_that("a session reads the window again, and follows a month loaded meanwhile", {
+  con <- fixture_app()
+  state <- new.env(parent = emptyenv())
+  state$window <- fetch_window(con)
+  state$reads <- 0L
+  local_mocked_bindings(fetch_window = function(con) {
+    state$reads <- state$reads + 1L
+    state$window
+  })
+  shiny::testServer(app_server(con), {
+    expect_identical(output$window, "Data: Oct 2025 \u2013 Sep 2026")
+    expect_identical(state$reads, 1L)
+    # Nothing loaded: read again a minute later, and the same
+    session$elapse(window_check_ms)
+    expect_identical(state$reads, 2L)
+    expect_identical(output$window, "Data: Oct 2025 \u2013 Sep 2026")
+    # A month loaded: the next read has it
+    state$window$first_month <- 202511L
+    state$window$last_month <- 202610L
+    session$elapse(window_check_ms - 1000)
+    expect_identical(output$window, "Data: Oct 2025 \u2013 Sep 2026")
+    session$elapse(1000)
+    expect_identical(output$window, "Data: Nov 2025 \u2013 Oct 2026")
+  })
+})
+
 test_that("run_app() starts and stops the workers, and gives every session one cache of 200 MB", {
   dbname <- local_fixture_db()
   local_test_db("app", dbname = dbname)

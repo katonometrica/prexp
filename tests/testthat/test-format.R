@@ -88,3 +88,9 @@ test_that("significant figures get their thousands separators as formatC() gives
     c("1,234,567.5", "-1,234", "12", "0.0001234", "NA")
   )
 })
+
+test_that("text is escaped for HTML and XML", {
+  expect_identical(escape_markup("a < b & \"c\" > d"), "a &lt; b &amp; &quot;c&quot; &gt; d")
+  expect_identical(escape_markup("&amp;"), "&amp;amp;")
+  expect_identical(escape_markup(character()), character())
+})

@@ -439,10 +439,7 @@ clamp_report <- function(spec, window) {
   last <- as.integer(window$last_month[1])
   spec$items <- lapply(spec$items, function(item) {
     months <- item$params$months
-    kept <- c(max(months[1], first), min(months[2], last))
-    if (kept[1] > kept[2]) {
-      kept <- c(first, last)
-    }
+    kept <- clamp_range(months, c(first, last))
     if (!identical(kept, months)) {
       item$params$months <- kept
       item$clamped <- TRUE

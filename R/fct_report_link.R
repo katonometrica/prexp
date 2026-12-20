@@ -252,11 +252,14 @@ search_option <- function(item) {
 #' What a view puts back from a link
 #'
 #' The item's pick goes to the view's search as soon as it comes. Its months
-#' and its measure wait until their controls are drawn with choices that hold
-#' them, which for a presentation's quantity is after the pick, and are then
-#' dropped, so that the user's own changes rule after that. Until the controls
-#' are drawn, as on a tab not yet shown, the view's months and measure are the
-#' link's, so that what it fetches meanwhile is what it will show.
+#' wait until their controls are drawn with months to choose from, and its
+#' measure until its control is drawn with choices that hold it, which for a
+#' presentation's quantity is after the pick; each is then dropped, so that
+#' the user's own changes rule after that. Until the controls are drawn, as on
+#' a tab not yet shown, the view's months and measure are the link's, so that
+#' what it fetches meanwhile is what it will show. A load meanwhile moves the
+#' link's months into the new window ([clamp_range()]), as opening the link
+#' did.
 #'
 #' @param restore The view's `reactiveVal()` of an item to put back, or `NULL`.
 #' @return A list: `pick`, a reactive of the search option to select;
@@ -283,9 +286,11 @@ view_restorer <- function(restore) {
   }
   list(
     pick = pick,
+    # Once there are months to choose from: the controls move the link's
+    # into them if a load has moved the window since the link was opened
     months = function(from, to, choices) {
       months <- pending$months
-      if (!is.null(months) && all(months %in% choices)) {
+      if (!is.null(months) && length(choices) > 0L) {
         pending$months <- NULL
         return(list(from = months[[1]], to = months[[2]]))
       }
@@ -301,9 +306,9 @@ view_restorer <- function(restore) {
     },
     view_months = function(from, to, window) {
       kept <- held()
-      if (is.null(from) && is.null(to) && !is.null(kept) &&
-            all(kept$months %in% months_of_window(window))) {
-        return(kept$months)
+      if (is.null(from) && is.null(to) && !is.null(kept)) {
+        from <- kept$months[1]
+        to <- kept$months[2]
       }
       chosen_months(from, to, window)
     },

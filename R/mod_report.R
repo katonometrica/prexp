@@ -384,9 +384,11 @@ report_export_ui <- function(ns) {
   bslib::card_footer(
     shiny::div(
       class = "d-flex flex-wrap align-items-center gap-3",
-      format_radio(
+      # A link keeps no format, and the server checks the one sent
+      radio_buttons(
         ns("format"), "Export as",
-        structure(formats$format, names = paste0(formats$label, " (.", formats$format, ")"))
+        structure(formats$format, names = paste0(formats$label, " (.", formats$format, ")")),
+        inline = TRUE
       ),
       # Neither is a live region, as Shiny makes an output and a button it
       # updates: the status region says what Prepare did
@@ -397,29 +399,6 @@ report_export_ui <- function(ns) {
       shiny::uiOutput(ns("download_ui"), inline = TRUE, `aria-live` = "off")
     ),
     shiny::p(class = "small text-muted mb-0", shiny::textOutput(ns("export_status"), inline = TRUE))
-  )
-}
-
-# Inline radio buttons, the first checked, in shiny::radioButtons()' markup.
-# radioButtons() itself takes its value from a link's `_inputs_` and stops
-# when that has more than one element, so that the page would not open; a
-# link keeps no format, and the server checks the one sent.
-format_radio <- function(id, label, choices) {
-  label_id <- paste0(id, "-label")
-  shiny::div(
-    id = id,
-    class = "form-group shiny-input-radiogroup shiny-input-container shiny-input-container-inline",
-    role = "radiogroup", `aria-labelledby` = label_id,
-    shiny::tags$label(label, class = "control-label", id = label_id, `for` = id),
-    shiny::div(class = "shiny-options-group", lapply(seq_along(choices), function(i) {
-      shiny::tags$label(
-        class = "radio-inline",
-        shiny::tags$input(
-          type = "radio", name = id, value = choices[[i]], checked = if (i == 1L) "checked"
-        ),
-        shiny::span(names(choices)[[i]])
-      )
-    }))
   )
 }
 

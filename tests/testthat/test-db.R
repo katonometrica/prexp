@@ -153,3 +153,13 @@ test_that("a refused app login fails the tests that need it, rather than skip th
   expect_error(local_test_db("app"), class = "prexp_writable_login")
   expect_error(local_test_pool(), class = "prexp_writable_login")
 })
+
+test_that("a round count bound to an int8 parameter reaches the server whole", {
+  # The loader binds its row counts and bytes, R doubles, to int8 parameters:
+  # 100000 must not reach the server as 1e+05, which int8 refuses
+  con <- local_test_db("app")
+  for (n in c(1e5, 1e15, 9459744)) {
+    sent <- DBI::dbGetQuery(con, "SELECT $1::int8::text AS v", params = list(n))$v
+    expect_identical(sent, format(n, scientific = FALSE))
+  }
+})

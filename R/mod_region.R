@@ -48,28 +48,13 @@ mod_region_server <- function(id, fetches, window, report = NULL, restore = NULL
     restorer <- view_restorer(restore)
     picked <- mod_search_server("search", fetches$search_drugs, "drug", restorer$pick)
 
-    output$months_ui <- shiny::renderUI({
-      chosen <- restorer$months(
-        shiny::isolate(input$from), shiny::isolate(input$to), months_of_window(window())
-      )
-      months_controls(ns, window(), chosen$from, chosen$to)
-    })
     measures <- shiny::reactive({
       pick <- picked()
       measures_for_level(if (is.null(pick)) "chemical" else pick$level)
     })
-    output$measure_ui <- shiny::renderUI({
-      measure_control(ns, measures(), restorer$measure(shiny::isolate(input$measure), measures()))
-    })
-    # As in the Drug view: told only when they change, before their readers
-    months <- changes_only(
-      shiny::reactive(restorer$view_months(input$from, input$to, window())),
-      priority = 110
-    )
-    measure <- changes_only(
-      shiny::reactive(restorer$view_measure(input$measure, measures())),
-      priority = 110
-    )
+    controls <- view_controls(input, output, ns, window, restorer, measures)
+    months <- controls$months
+    measure <- controls$measure
     retries <- retry_clicks(input)
 
     regions <- shiny::reactive({
@@ -94,16 +79,7 @@ mod_region_server <- function(id, fetches, window, report = NULL, restore = NULL
       if (inherits(all, "error")) all else fill_regions(rows, all)
     })
 
-    output$title <- shiny::renderText({
-      pick <- picked()
-      if (is.null(pick)) {
-        return("Region")
-      }
-      if (is.null(months())) {
-        return(pick$label)
-      }
-      paste0(pick$label, " by region, ", format_month_range(months()[1], months()[2]))
-    })
+    output$title <- shiny::renderText(view_title("Region", picked(), months(), " by region"))
 
     # What the body shows, told only when that changes: a message, or the
     # results' frame, whose chart and table then change in place

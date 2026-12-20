@@ -98,7 +98,7 @@ chart_bars <- function(data, label = "region_name", id = "region_code", chars = 
     # The first level is drawn at the bottom
     id = factor(ids, levels = rev(ids[order(-data$value)])),
     value = data$value,
-    tooltip = paste0(escape_html(labels), ": ", value_words(data$value, measure)),
+    tooltip = paste0(escape_markup(labels), ": ", value_words(data$value, measure)),
     data_id = ids
   )
   # About 6.8 px a character, the names taking at most 40% of the width. In
@@ -388,12 +388,4 @@ shorten <- function(x, width) {
     )
   }
   out
-}
-
-# Text for HTML: drug and practice names can hold <, > and &
-escape_html <- function(x) {
-  x <- gsub("&", "&amp;", x, fixed = TRUE)
-  x <- gsub("<", "&lt;", x, fixed = TRUE)
-  x <- gsub(">", "&gt;", x, fixed = TRUE)
-  gsub("\"", "&quot;", x, fixed = TRUE)
 }
