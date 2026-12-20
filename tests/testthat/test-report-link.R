@@ -411,6 +411,57 @@ test_that("a view not yet shown fetches with the link's months and measure", {
   )
 })
 
+test_that("a load before a view is shown moves the link's months into the new window", {
+  local_mocked_bindings(send_search_select = function(session, option) invisible(NULL))
+  restore <- shiny::reactiveVal(NULL)
+  window <- shiny::reactiveVal(link_window)
+  asked <- list()
+  fetches <- list(
+    search_drugs = function(q) stop("no search"),
+    drug_series = function(level, id, months, measure) {
+      asked[[length(asked) + 1L]] <<- months
+      tibble::tibble(year_month = months[1], measure = measure, value = 1, practices = 1L)
+    },
+    drug_presentations = function(...) stop("not here")
+  )
+  early <- link_drug
+  early$params$months <- c(202510L, 202512L)
+  moved <- transform(link_window, first_month = 202511L, last_month = 202610L)
+  shiny::testServer(
+    mod_drug_server,
+    args = list(fetches = fetches, window = window, restore = restore),
+    {
+      restore(early)
+      session$flushReact()
+      session$setInputs(`search-pick` = "chemical:57")
+      expect_identical(session$returned()$params$months, c(202510L, 202512L))
+      # A load adds Oct 2026 and drops Oct 2025, before the tab is shown
+      window(moved)
+      session$flushReact()
+      expect_identical(session$returned()$params$months, c(202511L, 202512L))
+      expect_identical(asked[[length(asked)]], c(202511L, 202512L))
+    }
+  )
+  # The controls, drawn once the tab is shown, put the link's months back
+  # moved into the window
+  shiny::testServer(
+    function(id) shiny::moduleServer(id, function(input, output, session) view_restorer(restore)),
+    {
+      restore(NULL)
+      restore(early)
+      session$flushReact()
+      restorer <- session$returned
+      expect_identical(
+        restorer$months(NULL, NULL, integer()), list(from = NULL, to = NULL)
+      )
+      chosen <- restorer$months(NULL, NULL, months_of_window(moved))
+      html <- as.character(months_controls(shiny::NS("drug"), moved, chosen$from, chosen$to))
+      expect_match(html, "<option value=\"202511\" selected>", fixed = TRUE)
+      expect_match(html, "<option value=\"202512\" selected>", fixed = TRUE)
+    }
+  )
+})
+
 test_that("the Practice and Region views put back a link's months and measure too", {
   local_mocked_bindings(send_search_select = function(session, option) invisible(NULL))
   practice <- list(view = "practice", params = list(

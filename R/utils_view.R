@@ -94,31 +94,42 @@ months_controls <- function(ns, window, from = NULL, to = NULL) {
   if (length(choices) == 0L) {
     return(shiny::p(class = "text-muted", "No months are loaded yet."))
   }
-  keep <- function(value, default) if (!is.null(value) && value %in% choices) value else default
+  # The months chosen, moved into the window if a load has moved it
+  range <- chosen_months(from, to, window)
   # Side by side where the controls' card is wide enough for both months,
   # one above the other below that. The grid's twelve columns keep eleven
   # gaps, which at bslib's 24 px each were wider than a narrow card.
   bslib::layout_columns(
     col_widths = bslib::breakpoints(sm = c(12, 12), lg = c(6, 6)), gap = "0.75rem",
-    shiny::selectInput(ns("from"), "From", choices, selected = keep(from, min(choices))),
-    shiny::selectInput(ns("to"), "To", choices, selected = keep(to, max(choices)))
+    shiny::selectInput(ns("from"), "From", choices, selected = range[1]),
+    shiny::selectInput(ns("to"), "To", choices, selected = range[2])
   )
 }
 
 # The months chosen, first and last, in order; the whole window until the
-# controls exist. A month that has left the window, as one chosen before a
-# load dropped it, is the window's end on its side, as months_controls()
-# draws it again: a fetch never asks for a month that has no data.
+# controls exist. A range a load has moved the window from is moved into it
+# (clamp_range()), as the controls are drawn again: a fetch never asks for a
+# month that has no data.
 chosen_months <- function(from, to, window) {
   months <- months_of_window(window)
   if (length(months) == 0L) {
     return(NULL)
   }
-  kept <- function(value, default) {
+  as_month <- function(value, default) {
     value <- suppressWarnings(as.integer(value))
-    if (length(value) == 1L && value %in% months) value else default
+    if (length(value) == 1L && !is.na(value)) value else default
   }
-  sort(c(kept(from, min(months)), kept(to, max(months))))
+  clamp_range(sort(c(as_month(from, min(months)), as_month(to, max(months)))), months)
+}
+
+# A range of months, first and last, moved into the months given, as a link's
+# and a view's are when the window has moved: an end outside them is their
+# end on its side, and a range wholly outside them is all of them
+clamp_range <- function(range, months) {
+  first <- min(months)
+  last <- max(months)
+  kept <- c(max(range[1], first), min(range[2], last))
+  if (kept[1] > kept[2]) c(first, last) else kept
 }
 
 # The measures a drug at a level can show: quantity only for a presentation,

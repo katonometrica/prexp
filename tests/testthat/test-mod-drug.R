@@ -223,6 +223,11 @@ test_that("the month controls offer the window's months, latest first", {
   expect_identical(chosen_months("202509", "202609", drug_window), c(202510L, 202609L))
   expect_identical(chosen_months("202601", "202610", drug_window), c(202601L, 202609L))
   expect_identical(chosen_months("x", "202601", drug_window), c(202510L, 202601L))
+  # A range chosen in reverse is moved by its months, not by its controls
+  expect_identical(chosen_months("202603", "202509", drug_window), c(202510L, 202603L))
+  # A range wholly outside the window is the whole window, as a link's is
+  expect_identical(chosen_months("202401", "202402", drug_window), c(202510L, 202609L))
+  expect_identical(clamp_range(c(202511L, 202702L), c(202510L, 202609L)), c(202511L, 202609L))
 })
 
 test_that("a month loaded with the view open moves its months; none is fetched without data", {
